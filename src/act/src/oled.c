@@ -161,6 +161,16 @@ void oled_bar(uint8_t x, uint8_t y, uint8_t w, uint8_t h, uint8_t percent)
 /*====================================================================
  *  文字
  *==================================================================*/
+void oled_text8_bold(uint8_t x, uint8_t y, const char *s)
+{
+    /* 8x16 字重不够，向右再叠一列，形成加粗效果 */
+    oled_text8(x, y, s);
+    if (x < (OLED_W - 1u))
+    {
+        oled_text8((uint8_t)(x + 1u), y, s);
+    }
+}
+
 void oled_text6(uint8_t x, uint8_t y, const char *s)
 {
     if (s == NULL)

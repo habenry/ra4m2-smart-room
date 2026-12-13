@@ -32,12 +32,42 @@ void board_delay_ms(uint32_t ms)
  *==================================================================*/
 static volatile bool s_dbg_tx_done = true;
 
+/* 调试串口接收环形缓冲：用于 ACT 的 T123456 设置时间命令 */
+static volatile uint8_t s_rx_buf[64];
+static volatile uint8_t s_rx_head;
+static volatile uint8_t s_rx_tail;
+
 void uart_dbg_callback(uart_callback_args_t *p_args)
 {
-    if ((p_args != NULL) && (p_args->event == UART_EVENT_TX_COMPLETE))
+    if (p_args == NULL)
+    {
+        return;
+    }
+
+    if (p_args->event == UART_EVENT_TX_COMPLETE)
     {
         s_dbg_tx_done = true;
     }
+    else if (p_args->event == UART_EVENT_RX_CHAR)
+    {
+        uint8_t next = (uint8_t)((s_rx_head + 1u) & 63u);
+        if (next != s_rx_tail)
+        {
+            s_rx_buf[s_rx_head] = (uint8_t)p_args->data;
+            s_rx_head = next;
+        }
+    }
+}
+
+int board_getc(void)
+{
+    if (s_rx_tail == s_rx_head)
+    {
+        return -1;
+    }
+    uint8_t c = s_rx_buf[s_rx_tail];
+    s_rx_tail = (uint8_t)((s_rx_tail + 1u) & 63u);
+    return (int)c;
 }
 
 int board_printf(const char *fmt, ...)

@@ -27,7 +27,9 @@ void node_ui_env(bool aht_ready, bool aht_ok,
 void node_ui_act(bool have_cmd, uint8_t cmd_fan, bool cmd_light,
                  uint8_t fan, bool light, bool failsafe,
                  uint32_t rx_frames, uint32_t last_rx_ms,
-                 uint32_t last_cmd_ms, uint32_t now);
+                 uint32_t last_cmd_ms, uint32_t now,
+                 uint8_t hh, uint8_t mm, uint8_t ss,
+                 uint8_t yy, uint8_t mo, uint8_t dd);
 
 void node_ui_flush_step(void);
 
