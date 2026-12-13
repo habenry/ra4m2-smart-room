@@ -57,4 +57,3 @@ Close any serial terminal that already owns the host COM port. The dashboard onl
 | no light | P409 output and light module polarity |
 | fan always full/off | D4184 active-low output |
 | voice ignored | wake byte 08, UART1 115200, B0/B1 wiring |
-| time resets | RTC has no battery; set time after power-up |

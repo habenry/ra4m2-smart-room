@@ -1,112 +1,144 @@
-﻿# 婧愮爜璇存槑锛堟渶缁堢増锛?
-> 浣嶇疆锛歚02_婧愮爜/`  
-> 閫傜敤鍥轰欢锛欻OST v1.8銆丒NV v1.2銆丄CT v1.2  
-> 鐩爣锛氳鏄庢瘡涓枃浠垛€滃仛浠€涔堛€佹€庝箞瀹炵幇銆佷负浠€涔堣繖涔堝啓鈥濓紝鑰屼笉鏄彧鍒楁枃浠跺悕銆?
+# 源码说明（最终版）
+
+> 位置：`src/`  
+> 适用固件：HOST v1.8、ENV v1.2、ACT v1.2  
+> 目标：说明每个文件“做什么、怎么实现、为什么这么写”，而不是只列文件名。
+
 ---
 
-## 1. 鍏堢湅鏁翠綋
+## 1. 先看整体
 
-### 1.1 涓夊潡鏉垮叡鐢ㄤ竴涓唬鐮佹鏋?
-`hal_entry.c` 椤堕儴鐢ㄧ紪璇戝畯閫夋嫨瑙掕壊锛?
+### 1.1 三块板共用一个代码框架
+
+`hal_entry.c` 顶部用编译宏选择角色：
+
 ```c
 #define BOARD_ROLE  ROLE_HOST   // 0=HOST, 1=ENV, 2=ACT
 ```
 
-`hal_entry()` 鍙仛鍥涗欢浜嬶細
+`hal_entry()` 只做四件事：
 
 ```c
-board_init();       // 鏃堕挓銆佽皟璇曚覆鍙ｃ€佽渹楦ｅ櫒銆丼ysTick
-hw_init();          // 鎸夎鑹查厤缃紩鑴氥€丄DC/PWM
-selftest_run();     // 鍗忚 + 鎺у埗閫昏緫鑷
-host_run() / env_run() / act_run();  // 鍚勮嚜涓诲惊鐜?```
-
-鎵€浠ヤ笁鍧楁澘**涓嶆槸涓夊瀹屽叏涓嶅悓鐨勪唬鐮?*锛岃€屾槸鍚屼竴濂楁鏋舵寜瑙掕壊瑁佸壀銆?
-### 1.2 鏈€缁堟簮鐮佺洰褰?
-```text
-02_婧愮爜/
-鈹溾攢 HOST/   鈫?HOST v1.8锛歎I + 璇煶 + 鍐崇瓥
-鈹溾攢 ENV/    鈫?ENV v1.2锛欰HT20 + 鍏夋晱 + 闂ㄧ
-鈹溾攢 ACT/    鈫?ACT v1.2锛氶鎵?+ 鐏?+ RTC
-鈹斺攢 README.md
+board_init();       // 时钟、调试串口、蜂鸣器、SysTick
+hw_init();          // 按角色配置引脚、ADC/PWM
+selftest_run();     // 协议 + 控制逻辑自检
+host_run() / env_run() / act_run();  // 各自主循环
 ```
 
-涓変唤婧愮爜鐨勫叕鍏辨枃浠跺熀鏈浉鍚岋紝宸紓闆嗕腑鍦細
+所以三块板**不是三套完全不同的代码**，而是同一套框架按角色裁剪。
 
-- `hal_entry.c`锛氳鑹蹭富寰幆锛?- `app_config.h`锛氳鑹?甯搁噺锛?- `ui.c`锛氬彧鏈?HOST 鏈夊畬鏁村洓椤?UI锛?- `voice.c`锛氬彧鏈?HOST 鏈夎闊筹紱
-- `rtc.c`锛氬彧鏈?ACT 鏈?RTC锛?- `node_ui.c`锛欵NV/ACT 鐨勬湰鍦?OLED 椤甸潰銆?
+### 1.2 最终源码目录
+
+```text
+src/
+├─ HOST/   ← HOST v1.8：UI + 语音 + 决策
+├─ ENV/    ← ENV v1.2：AHT20 + 光敏 + 门磁
+├─ ACT/    ← ACT v1.2：风扇 + 灯 + RTC
+└─ README.md
+```
+
+三份源码的公共文件基本相同，差异集中在：
+
+- `hal_entry.c`：角色主循环；
+- `app_config.h`：角色/常量；
+- `ui.c`：只有 HOST 有完整四页 UI；
+- `voice.c`：只有 HOST 有语音；
+- `rtc.c`：只有 ACT 有 RTC；
+- `node_ui.c`：ENV/ACT 的本地 OLED 页面。
+
 ---
 
-## 2. 鍚姩娴佺▼
+## 2. 启动流程
 
 ### 2.1 `board_init()`
 
-鏂囦欢锛歚board.c`
+文件：`board.c`
 
-鍋氬洓浠朵簨锛?
-1. 搴旂敤 FSP 鐢熸垚鐨勫紩鑴氶厤缃紱
-2. 鍚姩 **SysTick 1ms**锛?
+做四件事：
+
+1. 应用 FSP 生成的引脚配置；
+2. 启动 **SysTick 1ms**：
+
 ```c
 SysTick_Config(SystemCoreClock / 1000u);
 ```
 
-3. 閰嶇疆璋冭瘯涓插彛 **UART9 / P109 / P110 / 115200**锛?4. 铚傞福鍣ㄥ厛杈撳嚭楂樼數骞筹紙妯″潡浣庣數骞宠Е鍙戯紝鍏堜笉鍝嶏級銆?
-`board_millis()` 杩斿洖 1ms 璁℃暟锛屾墍鏈夎秴鏃躲€佸姩鐢汇€佹帶鍒跺懆鏈熼兘鐢ㄥ畠銆?
+3. 配置调试串口 **UART9 / P109 / P110 / 115200**；
+4. 蜂鸣器先输出高电平（模块低电平触发，先不响）。
+
+`board_millis()` 返回 1ms 计数，所有超时、动画、控制周期都用它。
+
 ### 2.2 `hw_init()`
 
-鏂囦欢锛歚hw.c`
+文件：`hw.c`
 
-鎸?`BOARD_ROLE` 閰嶇疆锛?
-| 瑙掕壊 | 閰嶇疆 |
+按 `BOARD_ROLE` 配置：
+
+| 角色 | 配置 |
 |---|---|
-| HOST | 鎸夐敭 P000 涓婃媺銆丩ED P111銆丄/B 閾捐矾涓插彛 |
-| ENV | AHT20 杞欢 I2C銆丄DC AN012/AN013銆侀棬纾?P014銆丩ED |
-| ACT | 鐏?P409 杈撳嚭銆侀鎵?P111 浜ょ粰 GPT3銆丅 閾捐矾 |
+| HOST | 按键 P000 上拉、LED P111、A/B 链路串口 |
+| ENV | AHT20 软件 I2C、ADC AN012/AN013、门磁 P014、LED |
+| ACT | 灯 P409 输出、风扇 P111 交给 GPT3、B 链路 |
 
-ENV 鐨?ADC 鍒濆鍖栧繀椤绘寜 FSP 椤哄簭锛?
+ENV 的 ADC 初始化必须按 FSP 顺序：
+
 ```c
 R_ADC_Open();
-R_ADC_ScanCfg();     // 鍙?Open 涓嶄細搴旂敤閫氶亾鎺╃爜
+R_ADC_ScanCfg();     // 只 Open 不会应用通道掩码
 R_ADC_ScanStart();
 ```
 
-灏?`ScanCfg` 浼氬鑷?ADC 璇讳笉鍒版纭€氶亾锛岃繖鏄箣鍓?LDR 涓€鐩?`LUX---` 鐨勬牴鍥犮€?
+少 `ScanCfg` 会导致 ADC 读不到正确通道，这是之前 LDR 一直 `LUX---` 的根因。
+
 ### 2.3 `selftest_run()`
 
-鏂囦欢锛歚selftest.c`
+文件：`selftest.c`
 
-涓嶆帴纭欢涔熻兘璺戯紝娴嬭瘯锛?
-- CRC8 / 缁勫抚 / 瑙ｆ瀽鍣紱
-- 闂ㄥ紑鐏寒銆侀鎵囧熀纭€鍊硷紱
-- 楂樻俯鐩爣 100%锛?- 椋庢墖缂撳彉锛?- 鍏抽棬 5 绉掑欢鏃跺叧鐏紱
-- AWAY 鍏ㄥ叧锛?- NIGHT 闄愬箙锛?- 甯告俯甯告箍涓嶆姤璀︺€?
-涓插彛鎵撳嵃锛?
+不接硬件也能跑，测试：
+
+- CRC8 / 组帧 / 解析器；
+- 门开灯亮、风扇基础值；
+- 高温目标 100%；
+- 风扇缓变；
+- 关门 5 秒延时关灯；
+- AWAY 全关；
+- NIGHT 限幅；
+- 常温常湿不报警。
+
+串口打印：
+
 ```text
 [TEST] protocol .... PASS
 [TEST] control  .... PASS
 [TEST] ALL PASS
 ```
 
-瀹冪殑浣滅敤鏄細**鍏堣瘉鏄庣畻娉曟湰韬病鍧忥紝鍐嶆€€鐤戞帴绾?*銆?
+它的作用是：**先证明算法本身没坏，再怀疑接线**。
+
 ---
 
-## 3. 鍏叡鍩虹灞?
+## 3. 公共基础层
+
 ### 3.1 `board.c / board.h`
 
-| 鍔熻兘 | 瀹炵幇 |
+| 功能 | 实现 |
 |---|---|
-| 1ms 鑺傛媿 | SysTick 涓柇绱姞 `s_ms` |
-| 璋冭瘯鎵撳嵃 | UART9 闃诲鍙戦€侊紝甯?1s 瓒呮椂淇濇姢 |
-| LED | P111 姣?500ms 缈昏浆 |
-| 鎸夐敭 | P000锛?0ms 娑堟姈锛涙寜涓?鈮?.2s 鎶ラ暱鎸夛紝鏉炬墜鎶ョ煭鎸?|
-| 铚傞福鍣?| 浣庣數骞宠Е鍙戯紱`chirp` 涓ゅ０锛宍alarm` 150ms 鍝?850ms 鍋滃惊鐜?|
+| 1ms 节拍 | SysTick 中断累加 `s_ms` |
+| 调试打印 | UART9 阻塞发送，带 1s 超时保护 |
+| LED | P111 每 500ms 翻转 |
+| 按键 | P000，20ms 消抖；按下 ≥1.2s 报长按，松手报短按 |
+| 蜂鸣器 | 低电平触发；`chirp` 两声，`alarm` 150ms 响/850ms 停循环 |
 
-鎸夐敭鐨勫叧閿璁★細
+按键的关键设计：
 
-- **鏉炬墜鎵嶆姤鐭寜**锛岄伩鍏嶁€滄寜涓嬬灛闂寸炕椤碘€濓紱
-- **闀挎寜鍙姤涓€娆?*锛屾澗鎵嬩笉鍐嶈ˉ鐭寜锛?- 闀跨煭鎸変笉浼氫簰鐩告墦鏋躲€?
+- **松手才报短按**，避免“按下瞬间翻页”；
+- **长按只报一次**，松手不再补短按；
+- 长短按不会互相打架。
+
 ### 3.2 `comm.c / comm.h`
 
-姣忔潯閾捐矾涓€涓?`link_t`锛?
+每条链路一个 `link_t`：
+
 ```c
 typedef struct {
     uint8_t id;
@@ -120,98 +152,138 @@ typedef struct {
 } link_t;
 ```
 
-瀹炵幇瑕佺偣锛?
-1. **涓柇鍙仛鍏ラ槦**锛歎ART RX 涓柇鎶婂瓧鑺傚杩?128 瀛楄妭鐜舰缂撳啿锛?2. **瑙ｆ瀽鍦ㄤ富寰幆**锛歚comm_poll()` 浠庣幆褰㈢紦鍐插彇瀛楄妭锛屽杺缁欏崗璁姸鎬佹満锛?3. **姣忚矾鐙珛 parser**锛欰/B 涓や釜 `proto_parser_t`锛岄伩鍏嶄袱璺瓧鑺備氦缁囨妸甯ф嫾鍧忥紱
-4. **婊＄紦鍐蹭涪鏂板瓧鑺?*锛屼笉瑕嗙洊鏃ф暟鎹紱
-5. 鍙戦€佹椂绛?`tx_busy` 娓呴浂锛屾渶闀跨害 200ms锛岄伩鍏嶆绛夛紱
-6. 鍙戦€佹垚鍔熸墠绱姞 `tx_frames`銆?
+实现要点：
+
+1. **中断只做入队**：UART RX 中断把字节塞进 128 字节环形缓冲；
+2. **解析在主循环**：`comm_poll()` 从环形缓冲取字节，喂给协议状态机；
+3. **每路独立 parser**：A/B 两个 `proto_parser_t`，避免两路字节交织把帧拼坏；
+4. **满缓冲丢新字节**，不覆盖旧数据；
+5. 发送时等 `tx_busy` 清零，最长约 200ms，避免死等；
+6. 发送成功才累加 `tx_frames`。
+
 ### 3.3 `protocol.c / protocol.h`
 
-甯ф牸寮忥細
+帧格式：
 
 ```text
 AA 55 SRC DST TYPE LEN PAYLOAD CRC8
 ```
 
-- 澶氬瓧鑺傚皬绔紱
-- `LEN` 0~16锛?- CRC8锛氬椤瑰紡 `0x07`锛屽垵鍊?`0x00`锛岃鐩?`SRC/DST/TYPE/LEN/PAYLOAD`锛?- 鏈€澶у抚 23 瀛楄妭銆?
-娑堟伅绫诲瀷锛?
-| TYPE | 鏂瑰悜 | 浣滅敤 |
+- 多字节小端；
+- `LEN` 0~16；
+- CRC8：多项式 `0x07`，初值 `0x00`，覆盖 `SRC/DST/TYPE/LEN/PAYLOAD`；
+- 最大帧 23 字节。
+
+消息类型：
+
+| TYPE | 方向 | 作用 |
 |---|---|---|
-| `0x01 MSG_BOOT` | 鑺傜偣鈫扝OST | 涓婄數鑷姤瑙掕壊/鐗堟湰 |
-| `0x02 MSG_HEARTBEAT` | 鍙屽悜 | 蹇冭烦 |
-| `0x10 MSG_ENV_DATA` | ENV鈫扝OST | 9 瀛楄妭鐜鏁版嵁 |
-| `0x11 MSG_DOOR_EVT` | ENV鈫扝OST | 闂ㄧ姸鎬佸彉鍖?|
-| `0x20 MSG_ACT_CMD` | HOST鈫扐CT | 椋庢墖%/鐏?|
-| `0x21 MSG_ACT_STATE` | ACT鈫扝OST | 瀹為檯椋庢墖/鐏?澶辨晥鏍囧織 |
+| `0x01 MSG_BOOT` | 节点→HOST | 上电自报角色/版本 |
+| `0x02 MSG_HEARTBEAT` | 双向 | 心跳 |
+| `0x10 MSG_ENV_DATA` | ENV→HOST | 9 字节环境数据 |
+| `0x11 MSG_DOOR_EVT` | ENV→HOST | 门状态变化 |
+| `0x20 MSG_ACT_CMD` | HOST→ACT | 风扇%/灯 |
+| `0x21 MSG_ACT_STATE` | ACT→HOST | 实际风扇/灯/失效标志 |
 
-`MSG_ENV_DATA` 鐨?9 瀛楄妭锛?
+`MSG_ENV_DATA` 的 9 字节：
+
 ```text
-[0..1] int16 鎺у埗娓╁害 脳100
-[2..3] int16 婀垮害 脳100
-[4..5] uint16 鍏夌収 0~100
-[6..7] int16 AHT20 娓╁害 脳100
-[8]    flags锛氶棬寮€/AHT姝ｅ父/NTC姝ｅ父/鍏夌収姝ｅ父
+[0..1] int16 控制温度 ×100
+[2..3] int16 湿度 ×100
+[4..5] uint16 光照 0~100
+[6..7] int16 AHT20 温度 ×100
+[8]    flags：门开/AHT正常/NTC正常/光照正常
 ```
 
-鏈€缁?ENV 宸插幓鎺?NTC锛屼絾鍗忚瀛楁淇濈暀锛宍NTC_OK` 涓嶇疆浣嶏紝HOST 涓嶆妸 NTC 褰撴湁鏁堟俯搴︺€?
-瑙ｆ瀽鍣ㄦ槸 8 鐘舵€佹満锛?
+最终 ENV 已去掉 NTC，但协议字段保留，`NTC_OK` 不置位，HOST 不把 NTC 当有效温度。
+
+解析器是 8 状态机：
+
 ```text
-H1 鈫?H2 鈫?SRC 鈫?DST 鈫?TYPE 鈫?LEN 鈫?DATA 鈫?CRC
+H1 → H2 → SRC → DST → TYPE → LEN → DATA → CRC
 ```
 
-缁嗚妭锛?
-- `AA AA` 鏃朵繚鐣欑浜屼釜 `AA` 浣滀负鏂板抚澶达紱
-- `LEN > 16` 鐩存帴涓㈠抚锛?- CRC 閿欑疮鍔?`crc_errors`锛屼笉鎶婂崐甯т氦缁欎笂灞傦紱
-- 鍙湁 CRC 姝ｇ‘鎵嶈繑鍥炲畬鏁?`proto_msg_t`銆?
+细节：
+
+- `AA AA` 时保留第二个 `AA` 作为新帧头；
+- `LEN > 16` 直接丢帧；
+- CRC 错累加 `crc_errors`，不把半帧交给上层；
+- 只有 CRC 正确才返回完整 `proto_msg_t`。
+
 ### 3.4 `hw.c / hw.h`
 
-璐熻矗鈥滄妸寮曡剼鍙樻垚澶栬鈥濓細
+负责“把引脚变成外设”：
 
-- 杞欢 I2C 鐨?OLED 寮曡剼鍏堣緭鍑洪珮锛?- 閾捐矾涓插彛寮曡剼璁句负 SCI 澶嶇敤锛?- HOST 鎸夐敭涓婃媺銆丩ED 杈撳嚭锛?- ENV ADC 寮曡剼璁句负 `ANALOG`锛屽惁鍒欒鍒版暟瀛楃數骞筹紱
-- ACT 椋庢墖 P111 璁句负 GPT锛岀伅 P409 鏅€氳緭鍑恒€?
-鎵ц鍣細
+- 软件 I2C 的 OLED 引脚先输出高；
+- 链路串口引脚设为 SCI 复用；
+- HOST 按键上拉、LED 输出；
+- ENV ADC 引脚设为 `ANALOG`，否则读到数字电平；
+- ACT 风扇 P111 设为 GPT，灯 P409 普通输出。
+
+执行器：
 
 ```c
 hw_fan_set(percent);
 hw_light_set(on);
 ```
 
-**椋庢墖鏄綆鐢靛钩鏈夋晥**锛?
+**风扇是低电平有效**：
+
 ```c
 duty = period / 100 * (100 - percent);
 ```
 
-0% 杈撳嚭楂橈紙鍏筹級锛?00% 杈撳嚭浣庯紙鍏ㄥ紑锛夈€?
-**鐏槸楂樼數骞虫湁鏁?*锛屼笉鍙嶇浉銆?
-PWM 棰戠巼 500Hz锛屽師鍥狅細灏忛鎵囧唴閮ㄦ湁椹卞姩鏉匡紝棰戠巼澶珮浼氳杈撳叆鐢靛婊ゆ帀锛岃浆閫熷彉鍖栦笉鏄庢樉銆?
+0% 输出高（关），100% 输出低（全开）。
+
+**灯是高电平有效**，不反相。
+
+PWM 频率 500Hz，原因：小风扇内部有驱动板，频率太高会被输入电容滤掉，转速变化不明显。
+
 ### 3.5 `soft_i2c.c / soft_i2c.h`
 
-GPIO 妯℃嫙 I2C锛?
-- 璧峰/鍋滄/璇诲啓瀛楄妭/ACK锛?- 鍗婂懆鏈?4us锛岀害 125kHz锛?- `si2c_probe()` 鍙仛鍦板潃鎺㈡祴锛?- OLED 鍜?AHT20 鍚勬湁涓€鏉＄嫭绔嬫€荤嚎銆?
-涓轰粈涔堜笉鐢ㄧ‖浠?I2C锛氳繖涓ら鍣ㄤ欢瀵规椂搴忎笉鎸戝墧锛岃蒋浠?I2C 鏇村鏄撴崲寮曡剼锛屼篃閬垮厤 FSP I2C 閰嶇疆閿欒銆?
+GPIO 模拟 I2C：
+
+- 起始/停止/读写字节/ACK；
+- 半周期 4us，约 125kHz；
+- `si2c_probe()` 只做地址探测；
+- OLED 和 AHT20 各有一条独立总线。
+
+为什么不用硬件 I2C：这两颗器件对时序不挑剔，软件 I2C 更容易换引脚，也避免 FSP I2C 配置错误。
+
 ### 3.6 `oled.c / oled.h / oledfont.h`
 
-- SSD1306锛?28脳64锛孖2C 0x3C锛?- 鏄惧瓨 `s_fb[8][128]`锛?KB锛?- 鍙戦€佺紦瀛?`s_sent[8][128]`锛岀敤浜庢瘮杈冭剰椤碉紱
-- `oled_clear()` 娓呮樉瀛樺苟鎶?`s_flush_page` 澶嶄綅锛?- `oled_flush_step()` 姣忔鍙埛涓€椤碉紝閬垮厤涓€娆?I2C 浼犺緭闃诲澶箙锛?- 瀛椾綋锛?  - `font6x12`锛? 鍒?脳 12 琛岋紱
-  - `font8x16`锛? 鍒?脳 16 琛岋紱
-  - 鍒椾紭鍏堬紝bit0 鍦ㄦ渶涓婇潰銆?
-**鍏抽敭鍧?*锛歚node_ui` 姣忔閲嶇敾鍓嶅繀椤?`oled_clear()`锛屽惁鍒?`s_flush_page` 鍋滃湪 8锛岀姸鎬侀〉姘歌繙鍒蜂笉涓婂幓銆備唬鐮侀噷宸茬粡鎸夎繖涓鍒欏啓銆?
+- SSD1306，128×64，I2C 0x3C；
+- 显存 `s_fb[8][128]`，1KB；
+- 发送缓存 `s_sent[8][128]`，用于比较脏页；
+- `oled_clear()` 清显存并把 `s_flush_page` 复位；
+- `oled_flush_step()` 每次只刷一页，避免一次 I2C 传输阻塞太久；
+- 字体：
+  - `font6x12`：6 列 × 12 行；
+  - `font8x16`：8 列 × 16 行；
+  - 列优先，bit0 在最上面。
+
+**关键坑**：`node_ui` 每次重画前必须 `oled_clear()`，否则 `s_flush_page` 停在 8，状态页永远刷不上去。代码里已经按这个规则写。
+
 ---
 
 ## 4. HOST v1.8
 
-鏂囦欢锛歚02_婧愮爜/HOST/`
+文件：`src/HOST/`
 
-### 4.1 鐘舵€佺粨鏋?`app.h`
+### 4.1 状态结构 `app.h`
 
-`host_state_t` 淇濆瓨锛?
-- `control_t ctrl`锛氭帶鍒剁姸鎬侊紱
-- 鐜鍘熷閲忥細`ntc_t_x100 / aht_t_x100 / aht_rh_x100 / lux`锛?- 閾捐矾缁熻锛欰/B 甯ф暟銆丆RC銆佹孩鍑恒€佹渶鍚庢帴鏀舵椂闂达紱
-- ACT 鍥炴姤锛歚act_fan / act_light / act_ok / act_failsafe`锛?- 鐣岄潰鐘舵€侊細`page / toast / toast_until / voice_ui_*`銆?
-### 4.2 涓诲惊鐜?`host_run()`
+`host_state_t` 保存：
 
-椤哄簭闈炲父鍏抽敭锛?
+- `control_t ctrl`：控制状态；
+- 环境原始量：`ntc_t_x100 / aht_t_x100 / aht_rh_x100 / lux`；
+- 链路统计：A/B 帧数、CRC、溢出、最后接收时间；
+- ACT 回报：`act_fan / act_light / act_ok / act_failsafe`；
+- 界面状态：`page / toast / toast_until / voice_ui_*`。
+
+### 4.2 主循环 `host_run()`
+
+顺序非常关键：
+
 ```c
 for (;;) {
     now = board_millis();
@@ -223,67 +295,97 @@ for (;;) {
 
     if (now - t_ctrl >= 50ms) control_update(&ctrl, now);
 
-    host_send_cmd(false);       // 鏈夊彉鍖栨垨 250ms 鍙戜竴娆?    key = board_key_tick(now);  // 鐭寜缈婚〉/闀挎寜鍒囧満鏅?    board_buzzer_alarm(...);    // 娓╁害/婀垮害/闂ㄧ
+    host_send_cmd(false);       // 有变化或 250ms 发一次
+    key = board_key_tick(now);  // 短按翻页/长按切场景
+    board_buzzer_alarm(...);    // 温度/湿度/门磁
     board_buzzer_tick(now);
 
-    // 姣?3 绉掑彂 BOOT 韬唤
+    // 每 3 秒发 BOOT 身份
     host_refresh_stats(now);
-    ui_tick(&s_hs, now);        // 100ms 閲嶇敾
-    ui_flush_step();            // 姣忔鍒蜂竴椤?    board_led_tick(now);
+    ui_tick(&s_hs, now);        // 100ms 重画
+    ui_flush_step();            // 每次刷一页
+    board_led_tick(now);
 }
 ```
 
-鍒嗗伐锛?
-- **閫氫俊**鍦ㄤ富寰幆瑙ｆ瀽锛屼笉鍦ㄤ腑鏂噷鍋氬崗璁紱
-- **鎺у埗** 50ms 涓€娆★紝淇濊瘉椋庢墖鏂滃潯骞虫粦锛?- **UI** 100ms 閲嶇敾锛屽埛鏂板垎椤碉紱
-- **铚傞福鍣?*姣忚疆 tick锛屼笉闃诲銆?
-### 4.3 鏀?ENV 鏁版嵁 `host_on_env_msg()`
+分工：
 
-澶勭悊涓ょ娑堟伅锛?
-1. `MSG_ENV_DATA`锛?   - 瑙ｆ瀽 9 瀛楄妭锛?   - 闂ㄧ姸鎬佸彉鍖栨椂璋冪敤 `control_on_door()`锛?   - 寮€闂ㄦ椂铚傞福鍣?chirp + toast锛?   - 鏇存柊 `aht_ok/ldr_ok/ntc_ok`锛?   - 璋冪敤 `control_apply_env()` 鎶婃俯搴?婀垮害/鍏夌収/闂ㄧ閫佽繘鎺у埗灞傘€?
-2. `MSG_DOOR_EVT`锛?   - 闂ㄧ姸鎬佸彉鍖栫珛鍗冲鐞嗭紝涓嶇瓑 9 瀛楄妭鐜甯с€?
-### 4.4 鏀?ACT 鐘舵€?`host_on_act_msg()`
+- **通信**在主循环解析，不在中断里做协议；
+- **控制** 50ms 一次，保证风扇斜坡平滑；
+- **UI** 100ms 重画，刷新分页；
+- **蜂鸣器**每轮 tick，不阻塞。
 
-`MSG_ACT_STATE` 3 瀛楄妭锛?
+### 4.3 收 ENV 数据 `host_on_env_msg()`
+
+处理两种消息：
+
+1. `MSG_ENV_DATA`：
+   - 解析 9 字节；
+   - 门状态变化时调用 `control_on_door()`；
+   - 开门时蜂鸣器 chirp + toast；
+   - 更新 `aht_ok/ldr_ok/ntc_ok`；
+   - 调用 `control_apply_env()` 把温度/湿度/光照/门磁送进控制层。
+
+2. `MSG_DOOR_EVT`：
+   - 门状态变化立即处理，不等 9 字节环境帧。
+
+### 4.4 收 ACT 状态 `host_on_act_msg()`
+
+`MSG_ACT_STATE` 3 字节：
+
 ```text
-[0] 瀹為檯椋庢墖%
-[1] 瀹為檯鐏?[2] flags锛歜it0 failsafe
+[0] 实际风扇%
+[1] 实际灯
+[2] flags：bit0 failsafe
 ```
 
-HOST 鐢ㄥ畠鍋氶棴鐜樉绀猴紙P2 椤碘€滀笅鍙戝€?vs 瀹為檯鍊尖€濓級锛屽苟鍦?P3 椤垫樉绀?B 閾捐矾甯ф暟銆?
-### 4.5 涓嬪彂 ACT 鍛戒护 `host_send_cmd()`
+HOST 用它做闭环显示（P2 页“下发值 vs 实际值”），并在 P3 页显示 B 链路帧数。
 
-- 鍙?`fan_applied` 鍜?`light`锛?- 鍙湁**鍙樺寲**鎴?*瓒呰繃 250ms**鎵嶅彂锛?- 鍙戦€佹垚鍔熸墠鏇存柊 `last_fan/last_light`锛?- 澶辫触涓嶆洿鏂帮紝涓嬩竴杞細閲嶅彂銆?
-### 4.6 鎺у埗绠楁硶 `control.c`
+### 4.5 下发 ACT 命令 `host_send_cmd()`
 
-#### 杈撳叆
+- 取 `fan_applied` 和 `light`；
+- 只有**变化**或**超过 250ms**才发；
+- 发送成功才更新 `last_fan/last_light`；
+- 失败不更新，下一轮会重发。
 
-`control_apply_env()` 鎶婃俯搴︺€佹箍搴︺€佸厜鐓с€侀棬纾佸啓鍏?`control_t`锛屽苟鏇存柊 `t_valid/rh_valid/lux_valid`銆?
-鏈€缁堢増鏈細
+### 4.6 控制算法 `control.c`
 
-- 娓╁害/婀垮害鏉ヨ嚜 AHT20锛?- NTC 瀛楁淇濈暀锛屼絾 ENV 寮哄埗鏃犳晥锛?- 鍏夌収鍙樉绀猴紝涓嶅弬涓庤嚜鍔ㄥ紑鐏€?
-#### 鎶ヨ
+#### 输入
+
+`control_apply_env()` 把温度、湿度、光照、门磁写入 `control_t`，并更新 `t_valid/rh_valid/lux_valid`。
+
+最终版本：
+
+- 温度/湿度来自 AHT20；
+- NTC 字段保留，但 ENV 强制无效；
+- 光照只显示，不参与自动开灯。
+
+#### 报警
 
 ```c
-alarm_temp = t_valid && t_x100 >= 3300;   // 33鈩?alarm_humi = rh_valid && rh_x100 >= 8000; // 80%
+alarm_temp = t_valid && t_x100 >= 3300;   // 33℃
+alarm_humi = rh_valid && rh_x100 >= 8000; // 80%
 alarm_door = door_open && now - door_change_ms >= 30000;
 ```
 
-HOST 涓诲惊鐜細
+HOST 主循环：
 
 ```c
 board_buzzer_alarm(alarm_temp || alarm_humi || alarm_door);
 ```
 
-#### 鐏?
+#### 灯
+
 ```c
 switch (scene) {
-  AUTO: 闂ㄥ紑鈫掍寒锛涘叧闂ㄥ悗 5 绉掑唴浠嶄寒锛涗箣鍚庣伃
-  HOME: 甯镐寒
-  NIGHT/AWAY: 鐏?}
+  AUTO: 门开→亮；关门后 5 秒内仍亮；之后灭
+  HOME: 常亮
+  NIGHT/AWAY: 灭
+}
 ```
 
-璇煶浼樺厛锛?
+语音优先：
+
 ```c
 if (voice_light_active && now < voice_light_until)
     light = voice_light_on;
@@ -291,7 +393,7 @@ else
     voice_light_active = false;
 ```
 
-#### 椋庢墖娓╁害鐩爣
+#### 风扇温度目标
 
 ```c
 static uint8_t temp_to_fan(int16_t t_x100) {
@@ -301,8 +403,9 @@ static uint8_t temp_to_fan(int16_t t_x100) {
 }
 ```
 
-鏁存暟鍚戜笅鍙栨暣锛屾墍浠?30鈩?鏄?66%锛屼笉鏄?65%銆?
-#### 鍦烘櫙鐩爣
+整数向下取整，所以 30℃ 是 66%，不是 65%。
+
+#### 场景目标
 
 ```c
 AUTO:
@@ -320,19 +423,21 @@ AWAY:
   target = 0;
 ```
 
-鐒跺悗锛?
+然后：
+
 ```c
 if (target > 0 && target < 30 && scene != NIGHT)
-    target = 30;   // 灏忛鎵囨渶浣庤捣杞?```
+    target = 30;   // 小风扇最低起转
+```
 
-璇煶浼樺厛鍐嶈鐩栵細
+语音优先再覆盖：
 
 ```c
 if (voice_fan_active && now < voice_fan_until)
     target = voice_fan_pct;
 ```
 
-#### 璧疯浆 + 鏂滃潯
+#### 起转 + 斜坡
 
 ```c
 if (fan_applied == 0 && target > 0) {
@@ -340,141 +445,200 @@ if (fan_applied == 0 && target > 0) {
     fan_applied = 100;
 }
 
-if (kick_until 鏈埌)
+if (kick_until 未到)
     fan_applied = 100;
 else
-    fan_applied 姣忔 +4 鎴?-4锛岀洿鍒?target;
+    fan_applied 每次 +4 或 -4，直到 target;
 ```
 
-鐩殑锛?
-- 鍐插嚮锛氬厠鏈嶅皬椋庢墖闈欐懇鎿︼紱
-- 鏂滃潯锛氶伩鍏嶇數娴佸啿鍑汇€佸櫔闊冲拰鏈烘搴斿姏銆?
+目的：
+
+- 冲击：克服小风扇静摩擦；
+- 斜坡：避免电流冲击、噪音和机械应力。
+
 ### 4.7 UI `ui.c`
 
-鍥涢〉锛?
-| 椤?| 缁樺埗鍑芥暟 | 鍐呭 |
-|---|---|---|
-| P0 | `draw_main()` | 鍦烘櫙銆佹俯搴︺€佹箍搴︺€侀棬銆佺伅銆侀鎵囥€佽繘搴︽潯 |
-| P1 | `draw_env()` | AHT/鍏夌収/闂ㄧ/閾捐矾甯ф暟 |
-| P2 | `draw_act()` | 闂ㄥ紑鏃堕暱銆佷笅鍙?vs 瀹為檯銆丄CT 鐘舵€?|
-| P3 | `draw_sys()` | A/B 閾捐矾銆丆RC銆佹孩鍑恒€佽繍琛屾椂闂?|
+四页：
 
-缁樺埗娴佺▼锛?
+| 页 | 绘制函数 | 内容 |
+|---|---|---|
+| P0 | `draw_main()` | 场景、温度、湿度、门、灯、风扇、进度条 |
+| P1 | `draw_env()` | AHT/光照/门磁/链路帧数 |
+| P2 | `draw_act()` | 门开时长、下发 vs 实际、ACT 状态 |
+| P3 | `draw_sys()` | A/B 链路、CRC、溢出、运行时间 |
+
+绘制流程：
+
 ```c
 ui_tick():
-  姣?100ms:
+  每 100ms:
     anim_tick();
-    濡傛灉 voice_ui_mode 鏈夋晥 -> draw_voice()
-    鍚﹀垯 oled_clear(); 鎸?page 鐢诲搴旈〉闈?
-    print_csv() 姣?1s
+    如果 voice_ui_mode 有效 -> draw_voice()
+    否则 oled_clear(); 按 page 画对应页面;
+    print_csv() 每 1s
 ```
 
-`ui_flush_step()` 璋?`oled_flush_step()`锛屾瘡娆″彧鍙戜竴椤碉紝閬垮厤 UI 鍗′綇閫氫俊銆?
-璇煶鍏ㄥ睆锛?
-- `ui_voice_listening()`锛歚VOICE / LISTENING...`锛? 绉掕秴鏃讹紱
-- `ui_voice_action()`锛歚VOICE / LIGHT ON` 绛夛紝1.8 绉掕秴鏃讹紱
-- 鐐规牴鎹?`now/250ms` 鍔ㄦ€佸彉鍖栵紱
-- 鍏ㄥ睆瑕嗙洊鏅€氶〉闈€?
-鏍囬鏍忥細
+`ui_flush_step()` 调 `oled_flush_step()`，每次只发一页，避免 UI 卡住通信。
+
+语音全屏：
+
+- `ui_voice_listening()`：`VOICE / LISTENING...`，8 秒超时；
+- `ui_voice_action()`：`VOICE / LIGHT ON` 等，1.8 秒超时；
+- 点根据 `now/250ms` 动态变化；
+- 全屏覆盖普通页面。
+
+标题栏：
 
 ```c
 page_title(title, right, page)
 ```
 
-- 鍏堝～鐧?128脳12锛?- 鏍囬鍙嶇櫧锛?- 鍙充晶椤电爜 `1/4`锛?- 鍙充晶鍦烘櫙鍚嶏紙濡傛灉绌洪棿澶燂級銆?
-### 4.8 璇煶 `voice.c`
+- 先填白 128×12；
+- 标题反白；
+- 右侧页码 `1/4`；
+- 右侧场景名（如果空间够）。
 
-- SCI2锛歅302 TX / P301 RX锛?- 115200锛?N1锛?- 涓柇鍐?64 瀛楄妭鐜舰缂撳啿锛?- `voice_poll()` 涓诲惊鐜В鏋愶細
-  - 鍗曞瓧鑺?0x01~0x08锛?  - 鎴?ASCII 琛岋細`LIGHT_ON\n` 绛夛紱
-  - 鍚屼竴鍛戒护 400ms 鍐呭彧璁や竴娆°€?
-鍛戒护鏄犲皠锛?
+### 4.8 语音 `voice.c`
+
+- SCI2：P302 TX / P301 RX；
+- 115200，8N1；
+- 中断写 64 字节环形缓冲；
+- `voice_poll()` 主循环解析：
+  - 单字节 0x01~0x08；
+  - 或 ASCII 行：`LIGHT_ON\n` 等；
+  - 同一命令 400ms 内只认一次。
+
+命令映射：
+
 ```text
-08 鍞ら啋 -> ui_voice_listening
-01 寮€鐏?-> control_voice_light(true)
-02 鍏崇伅 -> control_voice_light(false)
-03 鐑?  -> fan_step(+20)
-04 鍐?  -> fan_step(-20)
-05 寮€椋庢墖 -> fan(100)
-06 鍏抽鎵?-> fan(0)
-07 閫€涓?-> 鍙洖璇?+ 鍒锋柊宸叉湁浼樺厛
+08 唤醒 -> ui_voice_listening
+01 开灯 -> control_voice_light(true)
+02 关灯 -> control_voice_light(false)
+03 热   -> fan_step(+20)
+04 冷   -> fan_step(-20)
+05 开风扇 -> fan(100)
+06 关风扇 -> fan(0)
+07 退下 -> 只回话 + 刷新已有优先
 ```
 
-`host_voice_cmd()` 姣忔鍏?`control_voice_refresh()`锛屾妸宸叉湁鐏厜/椋庢墖浼樺厛閲嶆柊璁℃椂 30 绉掋€?
+`host_voice_cmd()` 每次先 `control_voice_refresh()`，把已有灯光/风扇优先重新计时 30 秒。
+
 ### 4.9 CSV
 
-`print_csv()` 姣忕浠庤皟璇曚覆鍙ｈ緭鍑猴細
+`print_csv()` 每秒从调试串口输出：
 
 ```text
 time,scene,door,temp,hum,lux,alarm,fan,light,act_fan,act_light,a_frames,b_frames,door_alarm
 ```
 
-鐢ㄩ€旓細PC 澶у睆/Excel 璁板綍锛涗笉褰卞搷鎺у埗銆?
+用途：PC 大屏/Excel 记录；不影响控制。
+
 ---
 
 ## 5. ENV v1.2
 
-鏂囦欢锛歚02_婧愮爜/ENV/`
+文件：`src/ENV/`
 
-### 5.1 鍒濆鍖?
-- `comm_open(LINK_A)`锛?- `node_ui_init(ROLE_ENV)`锛?- `aht20_init()`锛?- 闂ㄧ涓婄數鍏堣涓€娆★紝浣滀负鍒濆鐘舵€併€?
-### 5.2 涓诲惊鐜妭鎷?
-| 浠诲姟 | 鍛ㄦ湡 | 璇存槑 |
+### 5.1 初始化
+
+- `comm_open(LINK_A)`；
+- `node_ui_init(ROLE_ENV)`；
+- `aht20_init()`；
+- 门磁上电先读一次，作为初始状态。
+
+### 5.2 主循环节拍
+
+| 任务 | 周期 | 说明 |
 |---|---|---|
-| 闂ㄧ閲囨牱 | 10ms | 鍙樺寲鍚?30ms 娑堟姈 |
-| AHT20 | 2s | 绗竴娆＄珛鍗宠锛涜浆鎹㈢瓑寰?80ms |
-| ADC/鍏夌収 | 250ms | 8 娆″钩鍧?+ 4 鐐规粦鍔ㄥ钩鍧?|
-| 涓婃姤 ENV_DATA | 250ms | 9 瀛楄妭 |
-| BOOT 韬唤 | 3s | 瑙掕壊/鐗堟湰 |
-| OLED | 100ms | 鏈湴鐘舵€侀〉 |
+| 门磁采样 | 10ms | 变化后 30ms 消抖 |
+| AHT20 | 2s | 第一次立即读；转换等待 80ms |
+| ADC/光照 | 250ms | 8 次平均 + 4 点滑动平均 |
+| 上报 ENV_DATA | 250ms | 9 字节 |
+| BOOT 身份 | 3s | 角色/版本 |
+| OLED | 100ms | 本地状态页 |
 
 ### 5.3 AHT20
 
-`aht20.c`锛?
-1. 涓婄數绛?50ms锛?2. 鎺㈡祴 0x38锛?3. 杞浣?0xBA锛?4. 鏍″噯鍛戒护 `0xBE 0x08 0x00`锛?5. 璇荤姸鎬?bit3锛岀‘璁ゅ凡鏍″噯锛?6. 瑙﹀彂娴嬮噺 `0xAC 0x33 0x00`锛?7. 绛?80ms锛?8. 璇?6 瀛楄妭锛?9. 鍘熷鍊艰浆娓╁害/婀垮害锛?10. 涓€闃朵綆閫氾細鏂板€?1/4銆?
-娓╁害鍏紡锛?
+`aht20.c`：
+
+1. 上电等 50ms；
+2. 探测 0x38；
+3. 软复位 0xBA；
+4. 校准命令 `0xBE 0x08 0x00`；
+5. 读状态 bit3，确认已校准；
+6. 触发测量 `0xAC 0x33 0x00`；
+7. 等 80ms；
+8. 读 6 字节；
+9. 原始值转温度/湿度；
+10. 一阶低通：新值 1/4。
+
+温度公式：
+
 ```c
 t_x100 = raw_t * 20000 / 2^20 - 5000;
 rh_x100 = raw_rh * 10000 / 2^20;
 ```
 
-### 5.4 鍏夌収
+### 5.4 光照
 
-`analog.c`锛?
-- ADC 璇?8 娆″彇骞冲潎锛?- 鍐嶈繘 4 鐐规粦鍔ㄥ钩鍧囷紱
-- LDR 鍦ㄤ笂銆?0k 鍦ㄤ笅锛岃秺浜數鍘嬭秺楂橈紱
-- 鐩存帴鎸?`raw / 4095 * 100` 缁?0~100%銆?
-### 5.5 NTC 鐨勫鐞?
-浠ｇ爜閲屼繚鐣欎簡 NTC 鍏紡鍜?`analog_read()` 鐨?NTC 杈撳嚭锛屼絾 `env_run()` 閲屽己鍒讹細
+`analog.c`：
+
+- ADC 读 8 次取平均；
+- 再进 4 点滑动平均；
+- LDR 在上、10k 在下，越亮电压越高；
+- 直接按 `raw / 4095 * 100` 给 0~100%。
+
+### 5.5 NTC 的处理
+
+代码里保留了 NTC 公式和 `analog_read()` 的 NTC 输出，但 `env_run()` 里强制：
 
 ```c
 ntc_ok = false;
 ntc_t = 0;
 ```
 
-鍘熷洜锛氭渶缁堢‖浠跺凡鍘绘帀 NTC锛孭014 鎮┖鏃朵笉鑳借鍒ゆ垚鏈夋晥娓╁害銆?
-### 5.6 涓婃姤
+原因：最终硬件已去掉 NTC，P014 悬空时不能误判成有效温度。
 
-`MSG_ENV_DATA` 9 瀛楄妭锛?
-- 娓╁害/婀垮害鐢?AHT20锛?- 鍏夌収鐢?LDR锛?- flags 鍙疆 `DOOR/AHT_OK/LDR_OK`锛?- `NTC_OK` 涓嶇疆浣嶃€?
-闂ㄧ姸鎬佸彉鍖栧彟澶栧彂 `MSG_DOOR_EVT`锛岃 HOST 绔嬪嵆鍝嶅簲锛屼笉鐢ㄧ瓑 250ms銆?
+### 5.6 上报
+
+`MSG_ENV_DATA` 9 字节：
+
+- 温度/湿度用 AHT20；
+- 光照用 LDR；
+- flags 只置 `DOOR/AHT_OK/LDR_OK`；
+- `NTC_OK` 不置位。
+
+门状态变化另外发 `MSG_DOOR_EVT`，让 HOST 立即响应，不用等 250ms。
+
 ---
 
 ## 6. ACT v1.2
 
-鏂囦欢锛歚02_婧愮爜/ACT/`
+文件：`src/ACT/`
 
-### 6.1 鍒濆鍖?
-- `hw_fan_set(0)`銆乣hw_light_set(false)`锛?- `comm_open(LINK_B)`锛?- `rtc_init()`锛?- `node_ui_init(ROLE_ACT)`銆?
-### 6.2 鏀跺懡浠?
-`MSG_ACT_CMD` 2 瀛楄妭锛?
+### 6.1 初始化
+
+- `hw_fan_set(0)`、`hw_light_set(false)`；
+- `comm_open(LINK_B)`；
+- `rtc_init()`；
+- `node_ui_init(ROLE_ACT)`。
+
+### 6.2 收命令
+
+`MSG_ACT_CMD` 2 字节：
+
 ```text
-[0] 椋庢墖 0~100
-[1] 鐏?0/1
+[0] 风扇 0~100
+[1] 灯 0/1
 ```
 
-澶勭悊锛?
-- 椋庢墖闄愬箙 100锛?- 绔嬪嵆 `hw_fan_set` / `hw_light_set`锛?- 璁板綍 `t_cmd`锛屾竻 failsafe銆?
-### 6.3 澶辨晥瀹夊叏
+处理：
+
+- 风扇限幅 100；
+- 立即 `hw_fan_set` / `hw_light_set`；
+- 记录 `t_cmd`，清 failsafe。
+
+### 6.3 失效安全
 
 ```c
 if (have_cmd && now - t_cmd > 3000ms)
@@ -487,179 +651,214 @@ if (have_cmd && now - t_cmd > 3000ms)
 }
 ```
 
-閾捐矾鏂簡 3 绉掞紝ACT 鑷繁鍏ㄥ叧锛屼笉渚濊禆 HOST銆?
-### 6.4 鐘舵€佸洖鎶?
-姣?500ms 鍙?`MSG_ACT_STATE`锛?
+链路断了 3 秒，ACT 自己全关，不依赖 HOST。
+
+### 6.4 状态回报
+
+每 500ms 发 `MSG_ACT_STATE`：
+
 ```text
-[0] 瀹為檯 fan
-[1] 瀹為檯 light
-[2] flags锛歠ailsafe
+[0] 实际 fan
+[1] 实际 light
+[2] flags：failsafe
 ```
 
-HOST P2 椤电敤瀹冩樉绀衡€滀笅鍙?vs 瀹為檯鈥濄€?
+HOST P2 页用它显示“下发 vs 实际”。
+
 ### 6.5 RTC
 
-`rtc.c` 鐩存帴鎿嶄綔 RA4M2 RTC 瀵勫瓨鍣細
+`rtc.c` 直接操作 RA4M2 RTC 寄存器：
 
-- 鎵撳紑 MSTP RTC 鏃堕挓锛?- 鍚姩 32.768kHz 瀛愭椂閽燂紱
-- 澶嶄綅 RTC锛?- `RCKSEL=0` 閫夊瓙鏃堕挓锛?- `HR24=1` 24 灏忔椂鍒讹紱
-- BCD 鍐欐棩鏈?鏃堕棿锛?- `START=1`銆?
-璁剧疆锛?
+- 打开 MSTP RTC 时钟；
+- 启动 32.768kHz 子时钟；
+- 复位 RTC；
+- `RCKSEL=0` 选子时钟；
+- `HR24=1` 24 小时制；
+- BCD 写日期/时间；
+- `START=1`。
+
+设置：
+
 ```c
 rtc_set_datetime(yy,mo,dd,hh,mm,ss);
 rtc_set_hms(hh,mm,ss);
 ```
 
-璇诲彇锛?
+读取：
+
 ```c
 rtc_get_date(&yy,&mo,&dd);
 rtc_get_hms(&hh,&mm,&ss);
 ```
 
-娉ㄦ剰锛?
-- 娌℃湁鐢垫睜澶囦唤锛屾柇鐢靛悗鏃堕棿鍙兘澶嶄綅锛?- 涓婄數榛樿 2026-01-01 00:00:00锛?- 閫氳繃璋冭瘯涓插彛 `T...` 鎴?`鍚屾鐢佃剳鏃堕棿.bat` 鏍″噯銆?
 ### 6.6 ACT OLED
 
-`node_ui_act()`锛?
-- 涓婂崐灞忔棩鏈?`20YY-MM-DD` 灏忓瓧锛?- 鏃堕棿 `HH:MM` 8脳16 鍔犵矖锛?- 鍙樉绀烘椂鍒嗭紝涓嶆樉绀虹锛?- 涓嬪崐灞忎袱椤碉紝4 绉掕疆鎾細
-  - 绗?1 椤碉細FAN/LIGHT銆丆MD銆丷X锛?  - 绗?2 椤碉細LINK/AGE銆丗S/B F銆?
+`node_ui_act()`：
+
+- 上半屏日期 `20YY-MM-DD` 小字；
+- 时间 `HH:MM` 8×16 加粗；
+- 只显示时分，不显示秒；
+- 下半屏两页，4 秒轮播：
+  - 第 1 页：FAN/LIGHT、CMD、RX；
+  - 第 2 页：LINK/AGE、FS/B F。
+
 ---
 
-## 7. 鍏抽敭绠楁硶鎬荤粨
+## 7. 关键算法总结
 
-### 7.1 娓╁害 鈫?椋庢墖
+### 7.1 温度 → 风扇
 
 ```text
-T 鈮?26鈩?      -> 0
-26 < T < 32   -> (T-26)脳100/6锛屾暣鏁板悜涓嬪彇鏁?T 鈮?32鈩?      -> 100
+T ≤ 26℃       -> 0
+26 < T < 32   -> (T-26)×100/6，整数向下取整
+T ≥ 32℃       -> 100
 ```
 
-### 7.2 鍦烘櫙鏄犲皠
+### 7.2 场景映射
 
 ```text
-AUTO:  max(闂ㄥ紑?35:0, 娓╁害鐩爣)
-HOME:  max(35, 娓╁害鐩爣)
-NIGHT: clamp(娓╁害鐩爣,20,30)
+AUTO:  max(门开?35:0, 温度目标)
+HOME:  max(35, 温度目标)
+NIGHT: clamp(温度目标,20,30)
 AWAY:  0
 ```
 
-### 7.3 鏈€浣庤繍琛?
+### 7.3 最低运行
+
 ```text
-target > 0 涓?target < 30 涓?涓嶆槸 NIGHT -> 30
+target > 0 且 target < 30 且 不是 NIGHT -> 30
 ```
 
-### 7.4 璇煶浼樺厛
+### 7.4 语音优先
 
 ```text
-鍛戒护鍒拌揪 -> 璁剧疆 voice_*_active/until
-鎺у埗灞?-> 鑷姩鍊肩畻瀹屽悗锛岀敤璇煶鍊艰鐩?30 绉掑埌鏈?-> 鍥炶嚜鍔?```
+命令到达 -> 设置 voice_*_active/until
+控制层 -> 自动值算完后，用语音值覆盖
+30 秒到期 -> 回自动
+```
 
-### 7.5 璧疯浆/鏂滃潯
-
-```text
-0 鈫?闈?: 鍏?100% 鍐?300ms
-涔嬪悗姣?50ms 鏈€澶?卤4%锛岀洿鍒扮洰鏍?```
-
-### 7.6 鎶ヨ
+### 7.5 起转/斜坡
 
 ```text
-娓╁害 鈮?3鈩?/ 婀垮害 鈮?0% / 闂ㄥ紑 鈮?0s -> 铚傞福鍣?```
+0 → 非0: 先 100% 冲 300ms
+之后每 50ms 最多 ±4%，直到目标
+```
+
+### 7.6 报警
+
+```text
+温度 ≥33℃ / 湿度 ≥80% / 门开 ≥30s -> 蜂鸣器
+```
 
 ---
 
-## 8. 鎬庝箞缂栬瘧
+## 8. 怎么编译
 
-### 8.1 鐢?e虏 studio
+### 8.1 用 e² studio
 
-1. 瀵煎叆 `02_婧愮爜/HOST`锛堟垨 ENV/ACT锛夛紱
-2. 纭 FSP 6.6.0锛?3. `BOARD_ROLE` 閫?0/1/2锛?4. Build锛?5. 鐢熸垚 `.srec`銆?
-### 8.2 鎵嬪姩 GCC
+1. 导入 `src/HOST`（或 ENV/ACT）；
+2. 确认 FSP 6.6.0；
+3. `BOARD_ROLE` 选 0/1/2；
+4. Build；
+5. 生成 `.srec`。
 
-`03_宸ュ叿/鑴氭湰/build.ps1` 鍙寜瑙掕壊缂栬瘧锛涙牳蹇冨弬鏁帮細
+### 8.2 手动 GCC
+
+`03_工具/脚本/build.ps1` 可按角色编译；核心参数：
 
 ```text
 -mcpu=cortex-m33 -mthumb -mfloat-abi=hard -mfpu=fpv5-sp-d16
 -DBOARD_ROLE=0/1/2
 ```
 
-娉ㄦ剰锛?
-- `BOARD_ROLE` 鏀归敊浼氱儳鎴愬埆鐨勮鑹诧紱
-- HOST 婧愮爜宸插寘鍚闊?UI锛孍NV/ACT 婧愮爜娌℃湁锛?- 涓嶈鍙敼 `BOARD_ROLE` 灏辨妸 HOST 褰?ENV/ACT 鐑э紝UI/璇煶/RTOS 璧勬簮涓嶅悓銆?
----
+注意：
 
-## 9. 璋冭瘯椤哄簭
-
-1. 涓嶆帴纭欢锛屼笁鍧楁澘鍒嗗埆鐑э紝涓插彛鐪?`ROLE=0/1/2`銆乣ALL PASS`锛?2. 鍙帴 A 閾捐矾锛岀湅 `LINK A OK`锛?3. 鎺?AHT20锛岀湅 P1 娓╂箍搴︼紱
-4. 鎺ュ厜鏁?闂ㄧ锛岀湅 P1 鍏夌収/闂紱
-5. 鎺?B 閾捐矾锛岀湅 P2/P3锛?6. 鎺ラ鎵?鐏紝鐪?P2 涓嬪彂 vs 瀹為檯锛?7. 鎺?SU-03T锛岀湅 `[HOST] voice cmd 0x..`锛?8. 闂ㄥ紑 30 绉掞紝鍚渹楦ｅ櫒銆?
----
-
-## 10. 甯歌闂瀵瑰簲鐨勪唬鐮佷綅缃?
-| 鐜拌薄 | 鍏堢湅 |
-|---|---|
-| 涓插彛娌℃湁 `ROLE` | `board_init()` / 璋冭瘯涓插彛 |
-| `LINK A/B --` | `comm_open()` / 寮曡剼 / 娉㈢壒鐜?|
-| 閾捐矾鏈夊抚浣?CRC 閿?| `protocol.c` / `proto_crc8` |
-| 娓╁害/婀垮害 `--` | `aht20_init/read` / 杞欢 I2C |
-| 鍏夌収 `LUX---` | `hw_init` 鐨?`ScanCfg` / `analog_read` |
-| 椋庢墖 0% 鍏ㄩ€?100% 鍋?| `hw_fan_set` 鐨勪綆鐢靛钩鍙嶇浉 |
-| 鐏笉浜?| `hw_light_set` 楂樼數骞?/ P409 |
-| OLED 涓嶅埛鏂?| `oled_clear` / `s_flush_page` |
-| 璇煶娌″弽搴?| `voice_init` / P301/P302 / 妯″潡 08 |
-| 鏃堕棿涓嶅 | `rtc_init/set` / 鏃犵數姹?|
-| 闂ㄤ笉鎶ヨ | `DOOR_ALARM_MS` / `alarm_door` / 铚傞福鍣?|
+- `BOARD_ROLE` 改错会烧成别的角色；
+- HOST 源码已包含语音/UI，ENV/ACT 源码没有；
+- 不要只改 `BOARD_ROLE` 就把 HOST 当 ENV/ACT 烧，UI/语音/RTOS 资源不同。
 
 ---
 
-## 11. 鏂囦欢绱㈠紩
+## 9. 调试顺序
 
-### HOST 涓撳睘
-
-| 鏂囦欢 | 浣滅敤 |
-|---|---|
-| `ui.c/h` | 鍥涢〉 UI銆乼oast銆佸叏灞忚闊?|
-| `voice.c/h` | SCI2 璇煶鎺ユ敹/瑙ｆ瀽 |
-| `app.h` | HOST 杩愯鐘舵€?|
-| `control.c/h` | 鍦烘櫙銆侀鎵囥€佺伅銆佽闊充紭鍏?|
-
-### ENV 涓撳睘
-
-| 鏂囦欢 | 浣滅敤 |
-|---|---|
-| `aht20.c/h` | AHT20 鍒濆鍖?璇诲彇/婊ゆ尝 |
-| `analog.c/h` | ADC 骞冲潎銆丯TC 鍏紡锛堟渶缁堢鐢級銆丩DR |
-| `node_ui.c/h` | ENV 鏈湴鐘舵€侀〉 |
-
-### ACT 涓撳睘
-
-| 鏂囦欢 | 浣滅敤 |
-|---|---|
-| `rtc.c/h` | RTC 瀵勫瓨鍣ㄣ€丅CD銆佹棩鏈熸牎楠?|
-| `node_ui.c/h` | ACT 鏃堕棿/鏃ユ湡/杞挱椤?|
-
-### 鍏辩敤
-
-| 鏂囦欢 | 浣滅敤 |
-|---|---|
-| `hal_entry.c` | 瑙掕壊鍒嗗彂 + 涓変釜涓诲惊鐜?|
-| `board.c/h` | SysTick銆佽皟璇曚覆鍙ｃ€佹寜閿€佽渹楦ｅ櫒銆丩ED |
-| `comm.c/h` | 閾捐矾銆佺幆褰㈢紦鍐层€佹敹鍙?|
-| `protocol.c/h` | 甯ф牸寮忋€丆RC8銆佽В鏋愮姸鎬佹満 |
-| `hw.c/h` | 寮曡剼銆丄DC銆丳WM銆佺伅/椋庢墖 |
-| `soft_i2c.c/h` | 杞欢 I2C |
-| `oled.c/h` | SSD1306 鏄惧瓨/瀛椾綋/鍒嗛〉鍒锋柊 |
-| `oledfont.h` | 6脳12銆?脳16 鐐归樀 |
-| `selftest.c/h` | 鍗忚/鎺у埗鑷 |
-| `app_config.h` | 瑙掕壊銆佸湴鍧€銆佸懆鏈熴€侀槇鍊?|
+1. 不接硬件，三块板分别烧，串口看 `ROLE=0/1/2`、`ALL PASS`；
+2. 只接 A 链路，看 `LINK A OK`；
+3. 接 AHT20，看 P1 温湿度；
+4. 接光敏/门磁，看 P1 光照/门；
+5. 接 B 链路，看 P2/P3；
+6. 接风扇/灯，看 P2 下发 vs 实际；
+7. 接 SU-03T，看 `[HOST] voice cmd 0x..`；
+8. 门开 30 秒，听蜂鸣器。
 
 ---
 
-## 12. 鐗堟湰鍙疯鏄?
-浠ｇ爜閲岀殑 `FW_VERSION` 鍜屽睆骞曚笂鐨勭増鏈瓧绗︿覆鐩墠浠嶆槸 `v1.00`锛屽彂甯冩枃浠舵寜 **v1.8** 鍛藉悕銆? 
-杩欐槸鏄剧ず瀛楃涓?瀹忔病鏈夎窡鐫€鏀癸紝涓嶅奖鍝嶅姛鑳斤紱濡傛灉绛旇京瑕佹眰瀹屽叏涓€鑷达紝鎶?`FW_VERSION` 鏀规垚 `0x0108`銆丳3 鐨?`"v1.00"` 鏀规垚 `"v1.8"` 鍗冲彲銆?
+## 10. 常见问题对应的代码位置
+
+| 现象 | 先看 |
+|---|---|
+| 串口没有 `ROLE` | `board_init()` / 调试串口 |
+| `LINK A/B --` | `comm_open()` / 引脚 / 波特率 |
+| 链路有帧但 CRC 错 | `protocol.c` / `proto_crc8` |
+| 温度/湿度 `--` | `aht20_init/read` / 软件 I2C |
+| 光照 `LUX---` | `hw_init` 的 `ScanCfg` / `analog_read` |
+| 风扇 0% 全速/100% 停 | `hw_fan_set` 的低电平反相 |
+| 灯不亮 | `hw_light_set` 高电平 / P409 |
+| OLED 不刷新 | `oled_clear` / `s_flush_page` |
+| 语音没反应 | `voice_init` / P301/P302 / 模块 08 |
+| 门不报警 | `DOOR_ALARM_MS` / `alarm_door` / 蜂鸣器 |
+
 ---
 
-## 13. 涓€鍙ヨ瘽鎬荤粨
+## 11. 文件索引
 
-> **HOST 鐢?50ms 鎺у埗鍛ㄦ湡绠楀満鏅拰椋庢墖鐩爣锛岀敤 100ms UI 鍛ㄦ湡鍒嗛〉鍒?OLED锛岀敤 250ms 涓嬪彂/1s CSV 鍋氶棴鐜拰璁板綍锛汦NV 鐢?10/30ms 闂ㄧ娑堟姈銆?s AHT20銆?50ms ADC 涓婃姤锛汚CT 鏀跺埌鍛戒护绔嬪嵆鎵ц锛?s 鏃犲懡浠よ嚜鍔ㄥ叏鍏筹紝骞剁敤 RTC 鍋氭湰鍦版椂闂存樉绀恒€?*
+### HOST 专属
 
+| 文件 | 作用 |
+|---|---|
+| `ui.c/h` | 四页 UI、toast、全屏语音 |
+| `voice.c/h` | SCI2 语音接收/解析 |
+| `app.h` | HOST 运行状态 |
+| `control.c/h` | 场景、风扇、灯、语音优先 |
+
+### ENV 专属
+
+| 文件 | 作用 |
+|---|---|
+| `aht20.c/h` | AHT20 初始化/读取/滤波 |
+| `analog.c/h` | ADC 平均、NTC 公式（最终禁用）、LDR |
+| `node_ui.c/h` | ENV 本地状态页 |
+
+### ACT 专属
+
+| 文件 | 作用 |
+|---|---|
+| `rtc.c/h` | RTC 寄存器、BCD、日期校验 |
+| `node_ui.c/h` | ACT 时间/日期/轮播页 |
+
+### 共用
+
+| 文件 | 作用 |
+|---|---|
+| `hal_entry.c` | 角色分发 + 三个主循环 |
+| `board.c/h` | SysTick、调试串口、按键、蜂鸣器、LED |
+| `comm.c/h` | 链路、环形缓冲、收发 |
+| `protocol.c/h` | 帧格式、CRC8、解析状态机 |
+| `hw.c/h` | 引脚、ADC、PWM、灯/风扇 |
+| `soft_i2c.c/h` | 软件 I2C |
+| `oled.c/h` | SSD1306 显存/字体/分页刷新 |
+| `oledfont.h` | 6×12、8×16 点阵 |
+| `selftest.c/h` | 协议/控制自检 |
+| `app_config.h` | 角色、地址、周期、阈值 |
+
+---
+
+## 12. 版本号说明
+
+代码里的 `FW_VERSION` 和屏幕上的版本字符串目前仍是 `v1.00`，发布文件按 **v1.8** 命名。  
+这是显示字符串/宏没有跟着改，不影响功能；如果答辩要求完全一致，把 `FW_VERSION` 改成 `0x0108`、P3 的 `"v1.00"` 改成 `"v1.8"` 即可。
+
+---
+
+## 13. 一句话总结
+
+> **HOST 用 50ms 控制周期算场景和风扇目标，用 100ms UI 周期分页刷 OLED，用 250ms 下发/1s CSV 做闭环和记录；ENV 用 10/30ms 门磁消抖、2s AHT20、250ms ADC 上报；ACT 收到命令立即执行，3s 无命令自动全关，并显示本地时间。**

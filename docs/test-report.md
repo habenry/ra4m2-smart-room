@@ -29,4 +29,3 @@
 
 - The final hardware uses the on-board 0.96-inch OLED; the 1.3-inch variant is not part of this release.
 - The NTC path is retained in code for protocol compatibility but is not used by the final sensor node.
-- The RTC has no battery backup; time must be set after a cold start.
