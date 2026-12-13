@@ -1,0 +1,24 @@
+category,item,model_or_spec,quantity,note
+controller,ra4m2-board,RA4M2_MINI-V1.2,3,host / sensor node / actuator node
+sensor,temperature-humidity,AHT20 I2C module 3.3V,2,one spare
+sensor,light-dependent-resistor,GL5528,4,one spare
+sensor,resistor,10k 1% 1/4W,20,ldr divider and spares
+sensor,door-switch,MC-38 wired normally-open,2,one spare
+actuator,fan,5V 4010 2-wire 0.086A,2,one spare
+actuator,mos-module,D4184 low-level trigger,2,fan and light
+actuator,light,5V COB 1W 150mA,2,one spare
+actuator,buzzer,active 3.3-5V low-level trigger,2,door and alarm
+display,oled,0.96 inch SSD1306 128x64 I2C,3,on-board
+voice,voice-module,SU-03T offline UART,1,local commands
+voice,speaker,8 ohm 1W,1,voice prompt
+power,usb-cable,USB-C data cable 1m,3,power and debug
+power,usb-charger,5V 2A or 5V 3A multi-port,1,shared supply
+wiring,breadboard,MB-102 400 points,4,prototyping
+wiring,jumper-wire,female-female and male-female,5 packs,modules and boards
+passive,capacitor,100uF 16V and 0.1uF 50V,1 set,fan filtering
+passive,diode,1N4148,5,optional flyback
+structure,enclosure,cardboard or foam board 40x30x30cm,1,room model
+structure,hinge-magnet-tape,small hinge magnets zip ties tape,1 set,assembly
+tool,multimeter,DT9205A or equivalent,1,shared
+tool,logic-analyzer,24MHz 8-channel USB,1,optional
+debugger,swd-probe,J-Link or DAP-Link,1,borrow or buy

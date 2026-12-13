@@ -19,3 +19,5 @@ desktop.ini
 
 # OS
 .DS_Store
+*.pyc
+__pycache__/

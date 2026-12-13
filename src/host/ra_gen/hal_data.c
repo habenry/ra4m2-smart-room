@@ -210,6 +210,57 @@ const uart_cfg_t g_uart4_cfg =
 #endif
 };
 
+/*====================================================================
+ *  SCI2：语音模块（HOST U1-18 RXD2 / U1-19 TXD2）
+ *==================================================================*/
+sci_uart_instance_ctrl_t g_uart2_ctrl;
+baud_setting_t           g_uart2_baud_setting = SCI_BAUD_115200;
+const sci_uart_extended_cfg_t g_uart2_cfg_extend = SCI_UART_COMMON_EXTEND(&g_uart2_baud_setting);
+
+const uart_cfg_t g_uart2_cfg =
+{
+    .channel    = 2,
+    .data_bits  = UART_DATA_BITS_8,
+    .parity     = UART_PARITY_OFF,
+    .stop_bits  = UART_STOP_BITS_1,
+    .p_callback = uart_voice_callback,
+    .p_context  = NULL,
+    .p_extend   = &g_uart2_cfg_extend,
+    .p_transfer_tx = NULL,
+    .p_transfer_rx = NULL,
+    .rxi_ipl    = (12),
+    .txi_ipl    = (12),
+    .tei_ipl    = (12),
+    .eri_ipl    = (12),
+#if defined(VECTOR_NUMBER_SCI2_RXI)
+    .rxi_irq    = VECTOR_NUMBER_SCI2_RXI,
+#else
+    .rxi_irq    = FSP_INVALID_VECTOR,
+#endif
+#if defined(VECTOR_NUMBER_SCI2_TXI)
+    .txi_irq    = VECTOR_NUMBER_SCI2_TXI,
+#else
+    .txi_irq    = FSP_INVALID_VECTOR,
+#endif
+#if defined(VECTOR_NUMBER_SCI2_TEI)
+    .tei_irq    = VECTOR_NUMBER_SCI2_TEI,
+#else
+    .tei_irq    = FSP_INVALID_VECTOR,
+#endif
+#if defined(VECTOR_NUMBER_SCI2_ERI)
+    .eri_irq    = VECTOR_NUMBER_SCI2_ERI,
+#else
+    .eri_irq    = FSP_INVALID_VECTOR,
+#endif
+};
+
+const uart_instance_t g_uart2 =
+{
+    .p_ctrl = &g_uart2_ctrl,
+    .p_cfg  = &g_uart2_cfg,
+    .p_api  = &g_uart_on_sci,
+};
+
 const uart_instance_t g_uart4 =
 {
     .p_ctrl = &g_uart4_ctrl,

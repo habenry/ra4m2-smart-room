@@ -41,6 +41,12 @@ void control_init(control_t *c, uint32_t now)
     c->fan_target       = 0u;
     c->fan_applied      = 0u;
     c->light            = false;
+    c->voice_light_active = false;
+    c->voice_light_on     = false;
+    c->voice_light_until  = 0u;
+    c->voice_fan_active   = false;
+    c->voice_fan_pct      = 0u;
+    c->voice_fan_until    = 0u;
     c->kick_until       = 0u;
     c->fan_reason       = "IDLE";
 
@@ -54,7 +60,43 @@ void control_set_scene(control_t *c, uint8_t scene)
     if ((c != NULL) && (scene < SCENE_COUNT))
     {
         c->scene = scene;
+        c->voice_light_active = false;
+        c->voice_fan_active   = false;
     }
+}
+
+void control_voice_light(control_t *c, bool on, uint32_t now)
+{
+    if (c == NULL) { return; }
+    c->voice_light_active = true;
+    c->voice_light_on     = on;
+    c->voice_light_until  = now + VOICE_OVERRIDE_MS;
+}
+
+void control_voice_fan(control_t *c, uint8_t percent, uint32_t now)
+{
+    if (c == NULL) { return; }
+    if (percent > 100u) { percent = 100u; }
+    c->voice_fan_active = true;
+    c->voice_fan_pct    = percent;
+    c->voice_fan_until  = now + VOICE_OVERRIDE_MS;
+}
+
+void control_voice_fan_step(control_t *c, int8_t delta, uint32_t now)
+{
+    if (c == NULL) { return; }
+    int16_t base = c->voice_fan_active ? (int16_t)c->voice_fan_pct : (int16_t)c->fan_applied;
+    int16_t v = (int16_t)(base + delta);
+    if (v < 0) { v = 0; }
+    if (v > 100) { v = 100; }
+    control_voice_fan(c, (uint8_t)v, now);
+}
+
+void control_voice_refresh(control_t *c, uint32_t now)
+{
+    if (c == NULL) { return; }
+    if (c->voice_light_active) { c->voice_light_until = now + VOICE_OVERRIDE_MS; }
+    if (c->voice_fan_active)   { c->voice_fan_until   = now + VOICE_OVERRIDE_MS; }
 }
 
 uint8_t control_next_scene(uint8_t scene)
@@ -171,7 +213,15 @@ void control_update(control_t *c, uint32_t now)
             light = false;
             break;
     }
-    c->light = light;
+    if (c->voice_light_active && ((int32_t)(now - c->voice_light_until) < 0))
+    {
+        c->light = c->voice_light_on;
+    }
+    else
+    {
+        c->voice_light_active = false;
+        c->light = light;
+    }
 
     /*==================== 3. 风扇目标 ====================*/
     uint8_t fan_temp = c->t_valid ? temp_to_fan(c->t_x100) : 0u;
@@ -213,6 +263,16 @@ void control_update(control_t *c, uint32_t now)
     {
         target = FAN_MIN_RUN;
     }
+    if (c->voice_fan_active && ((int32_t)(now - c->voice_fan_until) < 0))
+    {
+        target = c->voice_fan_pct;
+        why    = "VOICE";
+    }
+    else
+    {
+        c->voice_fan_active = false;
+    }
+
     c->fan_target = target;
     c->fan_reason = why;
 

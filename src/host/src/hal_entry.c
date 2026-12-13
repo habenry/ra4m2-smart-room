@@ -8,6 +8,7 @@
 #include "protocol.h"
 #include "control.h"
 #include "ui.h"
+#include "voice.h"
 #include "app.h"
 #include "aht20.h"
 #include "analog.h"
@@ -216,6 +217,50 @@ static void host_refresh_stats(uint32_t now)
     }
 }
 
+static void host_voice_cmd(uint8_t c, uint32_t now)
+{
+    control_voice_refresh(&s_hs.ctrl, now);
+
+    if (c == VOICE_CMD_WAKE)
+    {
+        ui_voice_listening(&s_hs, now);
+        return;
+    }
+
+    switch (c)
+    {
+        case VOICE_CMD_LIGHT_ON:
+            control_voice_light(&s_hs.ctrl, true, now);
+            ui_voice_action(&s_hs, "LIGHT ON", now, 1800u);
+            break;
+        case VOICE_CMD_LIGHT_OFF:
+            control_voice_light(&s_hs.ctrl, false, now);
+            ui_voice_action(&s_hs, "LIGHT OFF", now, 1800u);
+            break;
+        case VOICE_CMD_FAN_UP:
+            control_voice_fan_step(&s_hs.ctrl, 20, now);
+            ui_voice_action(&s_hs, "FAN +20", now, 1800u);
+            break;
+        case VOICE_CMD_FAN_DOWN:
+            control_voice_fan_step(&s_hs.ctrl, -20, now);
+            ui_voice_action(&s_hs, "FAN -20", now, 1800u);
+            break;
+        case VOICE_CMD_FAN_ON:
+            control_voice_fan(&s_hs.ctrl, 100u, now);
+            ui_voice_action(&s_hs, "FAN ON", now, 1800u);
+            break;
+        case VOICE_CMD_FAN_OFF:
+            control_voice_fan(&s_hs.ctrl, 0u, now);
+            ui_voice_action(&s_hs, "FAN OFF", now, 1800u);
+            break;
+        case VOICE_CMD_REST:
+            ui_voice_action(&s_hs, "REST", now, 1800u);
+            break;
+        default:
+            break;
+    }
+}
+
 static void host_run(void)
 {
     uint32_t now = board_millis();
@@ -228,6 +273,7 @@ static void host_run(void)
     comm_open(&g_link_a, LINK_A_CTRL, LINK_A_CFG, ADDR_HOST);
     comm_open(&g_link_b, LINK_B_CTRL, LINK_B_CFG, ADDR_HOST);
 
+    voice_init();
     ui_init(&s_hs);
 
     uint32_t t_ctrl = 0u;
@@ -245,6 +291,13 @@ static void host_run(void)
         while (comm_poll(&g_link_b, &m, now))
         {
             host_on_act_msg(&m, now);
+        }
+
+        uint8_t vc;
+        if (voice_poll(&vc, now))
+        {
+            host_voice_cmd(vc, now);
+            board_printf("[HOST] voice cmd 0x%02X\r\n", (unsigned)vc);
         }
 
         if ((uint32_t)(now - t_ctrl) >= HOST_CTRL_MS)

@@ -37,6 +37,12 @@ extern const uart_cfg_t           g_uart9_cfg;
 extern const sci_uart_extended_cfg_t g_uart9_cfg_extend;
 
 /*---------------- SCI4（链路 A：主机 ↔ 环境节点）----------------*/
+/*---------------- SCI2（语音模块）----------------*/
+extern const uart_instance_t      g_uart2;
+extern sci_uart_instance_ctrl_t   g_uart2_ctrl;
+extern const uart_cfg_t           g_uart2_cfg;
+extern const sci_uart_extended_cfg_t g_uart2_cfg_extend;
+
 extern const uart_instance_t      g_uart4;
 extern sci_uart_instance_ctrl_t   g_uart4_ctrl;
 extern const uart_cfg_t           g_uart4_cfg;
@@ -61,6 +67,7 @@ void g_hal_init(void);
 void uart_dbg_callback(uart_callback_args_t *p_args);
 void uart_a_callback(uart_callback_args_t *p_args);
 void uart_b_callback(uart_callback_args_t *p_args);
+void uart_voice_callback(uart_callback_args_t *p_args);
 
 FSP_FOOTER
 #endif /* HAL_DATA_H_ */

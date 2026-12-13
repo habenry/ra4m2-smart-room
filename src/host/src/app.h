@@ -51,6 +51,11 @@ typedef struct
     uint32_t     boot_ms;
     const char  *toast;
     uint32_t     toast_until;
+
+    /* 语音全屏界面：0=无，1=聆听，2=动作 */
+    uint8_t      voice_ui_mode;
+    uint32_t     voice_ui_until;
+    const char  *voice_ui_text;
 } host_state_t;
 
 #endif /* APP_H */

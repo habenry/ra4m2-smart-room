@@ -1,0 +1,14 @@
+* text=auto
+
+*.c    text eol=lf
+*.h    text eol=lf
+*.md   text eol=lf
+*.py   text eol=lf
+*.csv  text eol=lf
+*.json text eol=lf
+
+*.srec binary
+*.hex  binary
+*.png  binary
+*.jpg  binary
+*.jpeg binary
