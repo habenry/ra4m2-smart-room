@@ -96,11 +96,44 @@ void oled_clear(void)
     s_flush_page = 0u;
 }
 
+/* 溶解淡出的一步：按 (x+y)&3 的棋盘格清掉 1/4 像素。
+ * 连续调用 q=0..3，四步后整屏变黑，用于翻页过渡。 */
+void oled_clear_quarter(uint8_t q)
+{
+    q &= 3u;
+    for (uint8_t page = 0u; page < OLED_PAGES; page++)
+    {
+        for (uint8_t x = 0u; x < OLED_W; x++)
+        {
+            uint8_t mask = 0u;
+            for (uint8_t bit = 0u; bit < 8u; bit++)
+            {
+                uint8_t y = (uint8_t)(page * 8u + bit);
+                if (((x + y) & 3u) == q)
+                {
+                    mask |= (uint8_t)(1u << bit);
+                }
+            }
+            s_fb[page][x] &= (uint8_t)~mask;
+        }
+    }
+    s_dirty = true;
+}
+
 void oled_pixel(uint8_t x, uint8_t y)
 {
     if ((x < OLED_W) && (y < OLED_H))
     {
         s_fb[y >> 3u][x] |= (uint8_t)(1u << (y & 7u));
+        s_dirty = true;
+    }
+}
+
+void oled_pixel_clear(uint8_t x, uint8_t y)
+{
+    if ((x < OLED_W) && (y < OLED_H))
+    {
+        s_fb[y >> 3u][x] &= (uint8_t)~(1u << (y & 7u));
         s_dirty = true;
     }
 }
@@ -194,6 +227,49 @@ void oled_text6(uint8_t x, uint8_t y, const char *s)
                 if (((lower >> bit) & 1u) != 0u)
                 {
                     oled_pixel((uint8_t)(x + col), (uint8_t)(y + 8u + bit));
+                }
+            }
+        }
+
+        x = (uint8_t)(x + 6u);
+        s++;
+    }
+    s_dirty = true;
+}
+
+void oled_text6_inv(uint8_t x, uint8_t y, const char *s)
+{
+    if (s == NULL)
+    {
+        return;
+    }
+
+    while ((*s != '\0') && (x < OLED_W))
+    {
+        uint8_t ch = (uint8_t)(*s);
+        if ((ch < 32u) || (ch > 126u))
+        {
+            ch = (uint8_t)'?';
+        }
+        const unsigned char *g = font6x12[ch - 32u];
+
+        for (uint8_t col = 0u; col < 6u; col++)
+        {
+            uint8_t upper = g[col];
+            uint8_t lower = g[col + 6u];
+
+            for (uint8_t bit = 0u; bit < 8u; bit++)
+            {
+                if (((upper >> bit) & 1u) != 0u)
+                {
+                    oled_pixel_clear((uint8_t)(x + col), (uint8_t)(y + bit));
+                }
+            }
+            for (uint8_t bit = 0u; bit < 4u; bit++)
+            {
+                if (((lower >> bit) & 1u) != 0u)
+                {
+                    oled_pixel_clear((uint8_t)(x + col), (uint8_t)(y + 8u + bit));
                 }
             }
         }

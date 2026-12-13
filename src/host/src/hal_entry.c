@@ -274,7 +274,7 @@ static void host_run(void)
         }
 
         /* 报警：超温 / 高湿 */
-        board_buzzer_alarm(s_hs.ctrl.alarm_temp || s_hs.ctrl.alarm_humi);
+        board_buzzer_alarm(s_hs.ctrl.alarm_temp || s_hs.ctrl.alarm_humi || s_hs.ctrl.alarm_door);
         board_buzzer_tick(now);
 
         /* 每 3 秒广播一次自己的身份，方便串口看日志 */
