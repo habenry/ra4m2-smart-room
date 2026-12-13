@@ -18,14 +18,17 @@
 
 bool oled_init(void);               /* 返回 false = 屏没有应答 */
 void oled_clear(void);
+void oled_clear_quarter(uint8_t q);
 
 void oled_pixel(uint8_t x, uint8_t y);
+void oled_pixel_clear(uint8_t x, uint8_t y);
 void oled_hline(uint8_t x, uint8_t y, uint8_t w);
 void oled_rect(uint8_t x, uint8_t y, uint8_t w, uint8_t h, bool fill);
 void oled_bar(uint8_t x, uint8_t y, uint8_t w, uint8_t h, uint8_t percent);
 
 /* 6x12 小字：每行 21 个字符 */
 void oled_text6(uint8_t x, uint8_t y, const char *s);
+void oled_text6_inv(uint8_t x, uint8_t y, const char *s);
 /* 8x16 大字：每行 16 个字符 */
 void oled_text8(uint8_t x, uint8_t y, const char *s);
 

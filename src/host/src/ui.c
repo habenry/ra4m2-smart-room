@@ -35,6 +35,24 @@ static uint8_t text6_w(const char *s)
     return (uint8_t)(strlen(s) * 6u);
 }
 
+/* 反白标题栏：左边标题，右边场景，最右页码 */
+static void page_title(const char *title, const char *right, uint8_t page)
+{
+    char pg[8];
+
+    oled_rect(0u, 0u, OLED_W, 12u, true);
+    if (title != NULL) { oled_text6_inv(2u, 0u, title); }
+
+    (void)snprintf(pg, sizeof(pg), "%u/4", (unsigned)page);
+    oled_text6_inv((uint8_t)(OLED_W - text6_w(pg) - 2u), 0u, pg);
+
+    if ((right != NULL) && (right[0] != '\0'))
+    {
+        uint8_t rx = (uint8_t)(OLED_W - text6_w(pg) - 8u - text6_w(right));
+        if (rx > (uint8_t)(text6_w(title) + 8u)) { oled_text6_inv(rx, 0u, right); }
+    }
+}
+
 /*--------------------------------------------------------------------
  *  动画状态：风扇条缓动 + 峰值保持
  *------------------------------------------------------------------*/
@@ -157,16 +175,14 @@ static void draw_main(host_state_t *hs, uint32_t now)
     char buf[16];
     const control_t *c = &hs->ctrl;
 
-    /* 标题行：左边名字，右边场景 */
+    /* 标题栏 */
     if ((hs->toast != NULL) && ((int32_t)(now - hs->toast_until) < 0))
     {
-        oled_text6(0u, 0u, hs->toast);
+        page_title(hs->toast, "", 1u);
     }
     else
     {
-        const char *sc = control_scene_name(c->scene);
-        oled_text6(0u, 0u, "SMART ROOM");
-        oled_text6((uint8_t)(OLED_W - text6_w(sc)), 0u, sc);
+        page_title("SMART ROOM", control_scene_name(c->scene), 1u);
     }
 
     /* 大号温湿度 */
@@ -186,10 +202,11 @@ static void draw_main(host_state_t *hs, uint32_t now)
           c->light ? "ON" : "OFF");
 
     /* 风扇：数字和条都走缓动，另画一个峰值刻度 */
-    line6(0u, 44u, "FAN %3u%% %-4s LINK %s",
+    line6(0u, 44u, "FAN %3u%% %-4s A%c B%c",
           (unsigned)s_fan_vis,
           c->fan_reason,
-          (hs->link_a_alive && hs->link_b_alive) ? "OK" : "--");
+          hs->link_a_alive ? '+' : '-',
+          hs->link_b_alive ? '+' : '-');
 
     oled_bar(0u, 56u, OLED_W, 7u, (uint8_t)((s_fan_vis < 0) ? 0 : ((s_fan_vis > 100) ? 100 : s_fan_vis)));
 
@@ -205,50 +222,50 @@ static void draw_env(host_state_t *hs)
     char t[12];
     char h[12];
 
-    oled_text6(0u, 0u, "ENVIRONMENT");
+    page_title("ENVIRONMENT", "", 2u);
 
     fmt_signed100(t, sizeof(t), hs->ctrl.t_x100);
     fmt_signed100(h, sizeof(h), hs->ctrl.rh_x100);
 
-    oled_text8(0u, 12u, "T");
-    oled_text8(8u, 12u, t);
-    oled_text8((uint8_t)(8u + 8u * strlen(t)), 12u, "C");
+    oled_text8(0u, 14u, "T");
+    oled_text8(8u, 14u, t);
+    oled_text8((uint8_t)(8u + 8u * strlen(t)), 14u, "C");
 
-    oled_text8(68u, 12u, "H");
-    oled_text8(76u, 12u, h);
-    oled_text8((uint8_t)(76u + 8u * strlen(h)), 12u, "%");
+    oled_text8(68u, 14u, "H");
+    oled_text8(76u, 14u, h);
+    oled_text8((uint8_t)(76u + 8u * strlen(h)), 14u, "%");
 
-    line6(0u, 28u, "LIGHT %3u%% DOOR %s",
+    line6(0u, 30u, "LIGHT %3u%% DOOR %s",
           (unsigned)hs->lux, hs->ctrl.door_open ? "OPEN" : "SHUT");
-    line6(0u, 40u, "AHT %s LDR %s",
+    line6(0u, 42u, "AHT %s LDR %s",
           hs->aht_ok ? "OK" : "--",
           hs->ldr_ok ? "OK" : "--");
-    line6(0u, 52u, "LUX %3u%% LDR RAW %4u",
-          (unsigned)hs->lux, (unsigned)hs->ldr_raw);
+    line6(0u, 52u, "RAW%4u RX%lu",
+          (unsigned)hs->ldr_raw, (unsigned long)hs->a_frames);
 }
 
 static void draw_act(host_state_t *hs, uint32_t now)
 {
     const control_t *c = &hs->ctrl;
 
-    oled_text6(0u, 0u, "ACTUATOR");
-    line6(0u, 14u, "SCENE   %s", control_scene_name(c->scene));
+    page_title("ACTUATOR", control_scene_name(c->scene), 3u);
 
     if (c->door_open)
     {
         uint32_t s = (uint32_t)(now - c->door_change_ms) / 1000u;
-        line6(0u, 26u, "DOOR    OPEN %lus", (unsigned long)s);
+        line6(0u, 14u, "DOOR    OPEN %lus", (unsigned long)s);
     }
     else
     {
-        line6(0u, 26u, "DOOR    SHUT");
+        line6(0u, 14u, "DOOR    SHUT");
     }
 
-    line6(0u, 38u, "FAN CMD %3u%% ACT %3u%%",
+    line6(0u, 26u, "FAN CMD %3u%% ACT %3u%%",
           (unsigned)c->fan_applied, (unsigned)hs->act_fan);
-    line6(0u, 50u, "LIGHT %-3s %s",
+    line6(0u, 38u, "LIGHT %-3s %s",
           c->light ? "ON" : "OFF",
           hs->act_failsafe ? "!FAILSAFE" : (hs->act_ok ? "NODE OK" : "NO REPLY"));
+    line6(0u, 50u, "B F=%lu", (unsigned long)hs->b_frames);
 }
 
 static void draw_sys(host_state_t *hs, uint32_t now)
@@ -256,7 +273,7 @@ static void draw_sys(host_state_t *hs, uint32_t now)
     char up[16];
     fmt_uptime(up, sizeof(up), now - hs->boot_ms);
 
-    oled_text6(0u, 0u, "SYSTEM  v1.00");
+    page_title("SYSTEM", "v1.00", 4u);
     line6(0u, 14u, "LINK A %s F=%lu", hs->link_a_alive ? "OK" : "--",
           (unsigned long)hs->a_frames);
     line6(0u, 26u, "LINK B %s F=%lu", hs->link_b_alive ? "OK" : "--",
