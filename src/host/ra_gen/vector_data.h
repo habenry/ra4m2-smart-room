@@ -17,7 +17,7 @@ extern "C" {
 #endif
 
 #ifndef VECTOR_DATA_IRQ_COUNT
-#define VECTOR_DATA_IRQ_COUNT    (12)
+#define VECTOR_DATA_IRQ_COUNT    (16)
 #endif
 
 /* ISR 原型（由 FSP 的 r_sci_uart 提供） */
@@ -42,7 +42,13 @@ void sci_uart_eri_isr(void);
 #define VECTOR_NUMBER_SCI0_TEI  ((IRQn_Type) 10)
 #define VECTOR_NUMBER_SCI0_ERI  ((IRQn_Type) 11)
 
-#define BSP_ICU_VECTOR_NUM_ENTRIES (12)
+/* SCI2 语音模块 */
+#define VECTOR_NUMBER_SCI2_RXI  ((IRQn_Type) 12)
+#define VECTOR_NUMBER_SCI2_TXI  ((IRQn_Type) 13)
+#define VECTOR_NUMBER_SCI2_TEI  ((IRQn_Type) 14)
+#define VECTOR_NUMBER_SCI2_ERI  ((IRQn_Type) 15)
+
+#define BSP_ICU_VECTOR_NUM_ENTRIES (16)
 
 #ifdef __cplusplus
 }

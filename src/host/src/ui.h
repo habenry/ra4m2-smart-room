@@ -23,6 +23,8 @@ void ui_splash(void);
 void ui_tick(host_state_t *hs, uint32_t now);
 void ui_page_next(host_state_t *hs);
 void ui_toast(host_state_t *hs, const char *text, uint32_t now, uint32_t ms);
+void ui_voice_listening(host_state_t *hs, uint32_t now);
+void ui_voice_action(host_state_t *hs, const char *text, uint32_t now, uint32_t ms);
 void ui_flush_step(void);
 
 #endif /* UI_H */

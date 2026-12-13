@@ -22,6 +22,11 @@ BSP_DONT_REMOVE const fsp_vector_t g_vector_table[BSP_ICU_VECTOR_NUM_ENTRIES]
     [9]  = sci_uart_txi_isr,    /* SCI0 TXI */
     [10] = sci_uart_tei_isr,    /* SCI0 TEI */
     [11] = sci_uart_eri_isr,    /* SCI0 ERI */
+
+    [12] = sci_uart_rxi_isr,    /* SCI2 RXI */
+    [13] = sci_uart_txi_isr,    /* SCI2 TXI */
+    [14] = sci_uart_tei_isr,    /* SCI2 TEI */
+    [15] = sci_uart_eri_isr,    /* SCI2 ERI */
 };
 
 #if BSP_FEATURE_ICU_HAS_IELSR
@@ -41,6 +46,11 @@ const bsp_interrupt_event_t g_interrupt_event_link_select[BSP_ICU_VECTOR_NUM_ENT
     [9]  = BSP_PRV_VECT_ENUM(EVENT_SCI0_TXI, GROUP9),
     [10] = BSP_PRV_VECT_ENUM(EVENT_SCI0_TEI, GROUP10),
     [11] = BSP_PRV_VECT_ENUM(EVENT_SCI0_ERI, GROUP11),
+
+    [12] = BSP_PRV_VECT_ENUM(EVENT_SCI2_RXI, GROUP12),
+    [13] = BSP_PRV_VECT_ENUM(EVENT_SCI2_TXI, GROUP13),
+    [14] = BSP_PRV_VECT_ENUM(EVENT_SCI2_TEI, GROUP14),
+    [15] = BSP_PRV_VECT_ENUM(EVENT_SCI2_ERI, GROUP15),
 };
 #endif
 

@@ -43,6 +43,14 @@ typedef struct
     uint8_t  fan_target;            /* 本轮算出来的目标 */
     uint8_t  fan_applied;           /* 经过斜坡后的实际下发值 */
     bool     light;
+
+    bool     voice_light_active;
+    bool     voice_light_on;
+    uint32_t voice_light_until;
+    bool     voice_fan_active;
+    uint8_t  voice_fan_pct;
+    uint32_t voice_fan_until;
+
     uint32_t kick_until;
     const char *fan_reason;         /* "DOOR" / "TEMP" / "HOME" / "IDLE" / "AWAY" */
 
@@ -53,6 +61,10 @@ typedef struct
 
 void control_init(control_t *c, uint32_t now);
 void control_set_scene(control_t *c, uint8_t scene);
+void control_voice_light(control_t *c, bool on, uint32_t now);
+void control_voice_fan(control_t *c, uint8_t percent, uint32_t now);
+void control_voice_fan_step(control_t *c, int8_t delta, uint32_t now);
+void control_voice_refresh(control_t *c, uint32_t now);
 uint8_t control_next_scene(uint8_t scene);
 
 void control_on_door(control_t *c, bool open, uint32_t now);

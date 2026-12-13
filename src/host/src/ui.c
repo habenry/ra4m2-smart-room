@@ -149,6 +149,9 @@ void ui_init(host_state_t *hs)
     hs->page        = 0u;
     hs->toast       = NULL;
     hs->toast_until = 0u;
+    hs->voice_ui_mode  = 0u;
+    hs->voice_ui_until = 0u;
+    hs->voice_ui_text  = NULL;
 }
 
 void ui_splash(void)
@@ -165,6 +168,43 @@ void ui_toast(host_state_t *hs, const char *text, uint32_t now, uint32_t ms)
 {
     hs->toast       = text;
     hs->toast_until = now + ms;
+}
+
+void ui_voice_listening(host_state_t *hs, uint32_t now)
+{
+    hs->voice_ui_mode  = 1u;
+    hs->voice_ui_until = now + 8000u;
+    hs->voice_ui_text  = NULL;
+}
+
+void ui_voice_action(host_state_t *hs, const char *text, uint32_t now, uint32_t ms)
+{
+    hs->voice_ui_mode  = 2u;
+    hs->voice_ui_until = now + ms;
+    hs->voice_ui_text  = text;
+}
+
+static void draw_voice(host_state_t *hs, uint32_t now)
+{
+    char dot[5] = ".  ";
+    uint8_t n = (uint8_t)(((now / 250u) % 4u) + 1u);
+    for (uint8_t i = 0u; i < 3u; i++)
+    {
+        dot[i] = (i < n) ? '.' : ' ';
+    }
+    dot[3] = '\0';
+
+    oled_clear();
+    oled_text6(2u, 0u, "VOICE");
+    oled_hline(0u, 12u, OLED_W);
+
+    const char *txt = (hs->voice_ui_mode == 1u) ? "LISTENING" : hs->voice_ui_text;
+    if (txt == NULL) { txt = "VOICE"; }
+
+    uint8_t w = (uint8_t)(strlen(txt) * 8u);
+    uint8_t x = (w < OLED_W) ? (uint8_t)((OLED_W - w) / 2u) : 0u;
+    oled_text8(x, 26u, txt);
+    oled_text6(52u, 52u, dot);
 }
 
 /*====================================================================
@@ -321,13 +361,27 @@ void ui_tick(host_state_t *hs, uint32_t now)
 
         anim_tick(hs, now);
 
-        oled_clear();
-        switch (hs->page)
+        if ((hs->voice_ui_mode != 0u) &&
+            ((int32_t)(now - hs->voice_ui_until) >= 0))
         {
-            case 1u:  draw_env(hs);          break;
-            case 2u:  draw_act(hs, now);     break;
-            case 3u:  draw_sys(hs, now);     break;
-            default:  draw_main(hs, now);    break;
+            hs->voice_ui_mode = 0u;
+            hs->voice_ui_text = NULL;
+        }
+
+        if (hs->voice_ui_mode != 0u)
+        {
+            draw_voice(hs, now);
+        }
+        else
+        {
+            oled_clear();
+            switch (hs->page)
+            {
+                case 1u:  draw_env(hs);          break;
+                case 2u:  draw_act(hs, now);     break;
+                case 3u:  draw_sys(hs, now);     break;
+                default:  draw_main(hs, now);    break;
+            }
         }
     }
 
