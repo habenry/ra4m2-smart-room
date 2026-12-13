@@ -1,0 +1,21 @@
+# build outputs
+_build/
+build/
+Debug/
+Release/
+.settings/
+*.o
+*.d
+*.map
+*.elf
+
+# editor / temporary
+.vscode/
+.idea/
+*.log
+*.tmp
+Thumbs.db
+desktop.ini
+
+# OS
+.DS_Store
