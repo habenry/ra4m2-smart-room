@@ -143,56 +143,70 @@ void node_ui_env(bool aht_ready, bool aht_ok,
 void node_ui_act(bool have_cmd, uint8_t cmd_fan, bool cmd_light,
                  uint8_t fan, bool light, bool failsafe,
                  uint32_t rx_frames, uint32_t last_rx_ms,
-                 uint32_t last_cmd_ms, uint32_t now)
+                 uint32_t last_cmd_ms, uint32_t now,
+                 uint8_t hh, uint8_t mm, uint8_t ss,
+                 uint8_t yy, uint8_t mo, uint8_t dd)
 {
     char buf[24];
+    char clock[12];
+    char date[14];
     uint32_t link_age = age_s(now, last_rx_ms);
     uint32_t cmd_age  = age_s(now, last_cmd_ms);
     bool     link = (last_rx_ms != 0u) && (link_age != 0xFFFFFFFFu) && (link_age < 2u);
 
+    /* 4 秒轮播：上半屏日期时间固定，下半屏参数轮播 */
+    static uint8_t  s_page;
+    static uint32_t s_switch_ms;
+    if ((uint32_t)(now - s_switch_ms) >= 4000u)
+    {
+        s_switch_ms = now;
+        s_page ^= 1u;
+    }
+
+    /* 只显示时:分，不显示秒 */
+    (void)ss;
+    (void)snprintf(clock, sizeof(clock), "%02u:%02u",
+                   (unsigned)hh, (unsigned)mm);
+    (void)snprintf(date, sizeof(date), "20%02u-%02u-%02u",
+                   (unsigned)yy, (unsigned)mo, (unsigned)dd);
+
     oled_clear();
 
-    if (last_rx_ms == 0u)
+    /* 上半屏：日期用小号 6x12，时间用 8x16 加粗，形成主次 */
+    oled_text6(0u, 0u, date);
+    oled_text8_bold(0u, 14u, clock);
+
+    /* 下半屏：两行参数，4 秒轮播 */
+    if (s_page == 0u)
     {
-        oled_text6(0u, 0u, "LINK B --");
+        (void)snprintf(buf, sizeof(buf), "FAN%3u%%  LIGHT %s",
+                       (unsigned)fan, light ? "ON" : "OFF");
+        oled_text6(0u, 32u, buf);
+
+        if (have_cmd)
+        {
+            (void)snprintf(buf, sizeof(buf), "CMD F%u L%u  RX%lu",
+                           (unsigned)cmd_fan, cmd_light ? 1u : 0u,
+                           (unsigned long)rx_frames);
+        }
+        else
+        {
+            (void)snprintf(buf, sizeof(buf), "CMD --  RX%lu",
+                           (unsigned long)rx_frames);
+        }
+        oled_text6(0u, 44u, buf);
     }
     else
     {
-        (void)snprintf(buf, sizeof(buf), "LINK B %s", link ? "OK" : "--");
-        oled_text6(0u, 0u, buf);
-    }
+        (void)snprintf(buf, sizeof(buf), "LINK B %s  AGE%lus",
+                       link ? "OK" : "--", (unsigned long)cmd_age);
+        oled_text6(0u, 32u, buf);
 
-    (void)snprintf(buf, sizeof(buf), "FAN%3u%%  LIGHT %s",
-                   (unsigned)fan,
-                   light ? "ON" : "OFF");
-    oled_text6(0u, 12u, buf);
-
-    if (have_cmd)
-    {
-        (void)snprintf(buf, sizeof(buf), "CMD F%u L%u",
-                       (unsigned)cmd_fan,
-                       cmd_light ? 1u : 0u);
-    }
-    else
-    {
-        (void)snprintf(buf, sizeof(buf), "CMD --");
-    }
-    oled_text6(0u, 26u, buf);
-
-    if (have_cmd)
-    {
-        (void)snprintf(buf, sizeof(buf), "RX%lu AGE%lus",
-                       (unsigned long)rx_frames,
-                       (unsigned long)cmd_age);
-    }
-    else
-    {
-        (void)snprintf(buf, sizeof(buf), "RX%lu AGE--",
+        (void)snprintf(buf, sizeof(buf), "FS %s  B F=%lu",
+                       failsafe ? "!FAIL" : "--",
                        (unsigned long)rx_frames);
+        oled_text6(0u, 44u, buf);
     }
-    oled_text6(0u, 38u, buf);
-
-    oled_text6(0u, 50u, failsafe ? "!FAILSAFE" : "FS --");
 }
 
 /*====================================================================

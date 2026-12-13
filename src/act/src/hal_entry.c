@@ -13,6 +13,7 @@
 #include "analog.h"
 #include "selftest.h"
 #include "node_ui.h"
+#include "rtc.h"
 
 /*====================================================================
  *  入口
@@ -436,6 +437,63 @@ static void env_run(void)
  *==================================================================*/
 #if (BOARD_ROLE == ROLE_ACT)
 
+static void act_rtc_cli(void)
+{
+    static uint8_t n = 0u;
+    static char    d[14];
+    int c;
+
+    while ((c = board_getc()) >= 0)
+    {
+        if ((c == 'T') || (c == 't'))
+        {
+            n = 0u;
+            continue;
+        }
+        if ((c == '\r') || (c == '\n'))
+        {
+            /* 6 位 = 只设时间；14 位在下面立即处理 */
+            if (n == 6u)
+            {
+                uint8_t hh = (uint8_t)(((d[0] - '0') * 10) + (d[1] - '0'));
+                uint8_t mm = (uint8_t)(((d[2] - '0') * 10) + (d[3] - '0'));
+                uint8_t ss = (uint8_t)(((d[4] - '0') * 10) + (d[5] - '0'));
+                if (rtc_set_hms(hh, mm, ss))
+                {
+                    board_printf("[RTC] set %02u:%02u:%02u\r\n",
+                                 (unsigned)hh, (unsigned)mm, (unsigned)ss);
+                }
+            }
+            n = 0u;
+            continue;
+        }
+        if ((c >= '0') && (c <= '9') && (n < 14u))
+        {
+            d[n++] = (char)c;
+            if (n == 14u)
+            {
+                uint8_t yy = (uint8_t)(((d[2]-'0')*10) + (d[3]-'0'));
+                uint8_t mo = (uint8_t)(((d[4]-'0')*10) + (d[5]-'0'));
+                uint8_t dd = (uint8_t)(((d[6]-'0')*10) + (d[7]-'0'));
+                uint8_t hh = (uint8_t)(((d[8]-'0')*10) + (d[9]-'0'));
+                uint8_t mm = (uint8_t)(((d[10]-'0')*10) + (d[11]-'0'));
+                uint8_t ss = (uint8_t)(((d[12]-'0')*10) + (d[13]-'0'));
+                if (rtc_set_datetime(yy, mo, dd, hh, mm, ss))
+                {
+                    board_printf("[RTC] set 20%02u-%02u-%02u %02u:%02u:%02u\r\n",
+                                 (unsigned)yy, (unsigned)mo, (unsigned)dd,
+                                 (unsigned)hh, (unsigned)mm, (unsigned)ss);
+                }
+                n = 0u;
+            }
+        }
+        else
+        {
+            n = 0u;
+        }
+    }
+}
+
 static void act_run(void)
 {
     uint8_t  fan      = 0u;
@@ -454,11 +512,14 @@ static void act_run(void)
 
     comm_open(&g_link_b, LINK_B_CTRL, LINK_B_CFG, ADDR_ACT);
 
+    rtc_init();
     node_ui_init(ROLE_ACT);
 
     for (;;)
     {
         uint32_t now = board_millis();
+
+        act_rtc_cli();
 
         proto_msg_t m;
         while (comm_poll(&g_link_b, &m, now))
@@ -526,10 +587,13 @@ static void act_run(void)
         if ((uint32_t)(now - t_ui) >= UI_PERIOD_MS)
         {
             t_ui = now;
+            uint8_t hh, mm, ss, yy, mo, dd;
+            rtc_get_hms(&hh, &mm, &ss);
+            rtc_get_date(&yy, &mo, &dd);
             node_ui_act(have_cmd, cmd_fan, cmd_light,
                         fan, light, failsafe,
                         g_link_b.rx_frames, g_link_b.last_rx_ms,
-                        t_cmd, now);
+                        t_cmd, now, hh, mm, ss, yy, mo, dd);
         }
         node_ui_flush_step();
 

@@ -28,6 +28,7 @@ void oled_bar(uint8_t x, uint8_t y, uint8_t w, uint8_t h, uint8_t percent);
 void oled_text6(uint8_t x, uint8_t y, const char *s);
 /* 8x16 大字：每行 16 个字符 */
 void oled_text8(uint8_t x, uint8_t y, const char *s);
+void oled_text8_bold(uint8_t x, uint8_t y, const char *s);
 
 /* 每调用一次最多发一页（约 12ms），不阻塞主循环；返回 true 表示还没发完 */
 bool oled_flush_step(void);

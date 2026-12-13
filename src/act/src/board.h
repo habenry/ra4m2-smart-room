@@ -43,5 +43,6 @@ key_event_t board_key_tick(uint32_t now);
 /* 调试串口 UART9（USB 那个口） */
 int      board_printf(const char *fmt, ...);
 void     uart_dbg_callback(uart_callback_args_t *p_args);
+int      board_getc(void);
 
 #endif /* BOARD_H */
